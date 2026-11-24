@@ -11,3 +11,7 @@ coverage/
 # Local-only notes (not published)
 CLAUDE.md
 docs/
+
+# Local report files (contain registration numbers)
+Week13_Final_Report/
+*.docx
