@@ -1,6 +1,9 @@
 import { TIER_INFO, TIER_ORDER, tierRankOf, type Tier, type TierCriterion } from "@edurev/types";
 import { TIER_STYLES } from "@/components/ui/tier-badge";
 
+const BASE_BAR_HEIGHT_PX = 36;
+const BAR_STEP_HEIGHT_PX = 18;
+
 /** The four tiers as a ladder, lowest to highest, in the tier colour scale. Reached tiers are filled in. */
 export function TierLadder({ current }: { current: Tier }) {
   const currentRank = tierRankOf(current);
@@ -16,7 +19,7 @@ export function TierLadder({ current }: { current: Tier }) {
               className={`flex w-full flex-col items-center justify-end rounded-xl px-2 pb-2 pt-3 transition ${reached ? TIER_STYLES[tier].bar : "bg-[#F1EFEC]"} ${
                 isCurrent ? "ring-4 ring-[#FBD7B3]" : ""
               }`}
-              style={{ height: 36 + rank * 18 }}
+              style={{ height: BASE_BAR_HEIGHT_PX + rank * BAR_STEP_HEIGHT_PX }}
             >
               <span className={`text-xs font-extrabold ${reached ? (tier === "TIER_1" ? "text-[#30343B]" : "text-white") : "text-[#8C93A0]"}`}>
                 {tier === "TIER_4" ? "★ " : ""}
