@@ -13,10 +13,12 @@ export const TIER_INFO: Record<Tier, { rank: number; name: string; description: 
   TIER_4: { rank: 4, name: "Elite", description: "Earned only through a record of on-time client delivery." },
 };
 
+/** Returns the numeric rank (1–4) for a given tier, defaulting to 1. */
 export function tierRankOf(tier: Tier): number {
   return TIER_INFO[tier]?.rank ?? 1;
 }
 
+/** Returns the next tier above `tier`, or `null` if already at `TIER_4`. */
 export function nextTierOf(tier: Tier): Tier | null {
   const rank = tierRankOf(tier);
   return rank < 4 ? TIER_ORDER[rank] : null;
