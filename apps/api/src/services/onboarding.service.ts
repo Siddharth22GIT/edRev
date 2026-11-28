@@ -14,6 +14,10 @@ function httpError(message: string, statusCode: number) {
   return err;
 }
 
+/**
+ * Persists partial student profile updates in either MongoDB or the in-memory
+ * mock store, throwing a 404 if no matching student record exists.
+ */
 async function updateStudentFields(id: string, fields: Partial<Student>): Promise<Student> {
   if (isDbConnected()) {
     const student = await StudentModel.findOne({ id });
