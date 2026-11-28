@@ -493,5 +493,38 @@ describe("Earnings Security & Integrity Suite", () => {
       assert.ok(json.data);
       assert.strictEqual(json.data.studentId, studentA.studentId);
     });
+
+    it("rejects invalid verification status values with 400", async () => {
+      const res = await fetch(`${baseUrl}/earnings/earn-1/verify`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenFaculty}`,
+        },
+        body: JSON.stringify({ status: "APPROVED_BY_HAND" }),
+      });
+      assert.strictEqual(res.status, 400);
+      const json = (await res.json()) as any;
+      assert.match(json.message, /VERIFIED or REJECTED/i);
+    });
+
+    it("rejects non-positive exchangeRate on submission with 400", async () => {
+      const res = await fetch(`${baseUrl}/earnings`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${tokenStudentA}`,
+        },
+        body: JSON.stringify({
+          platformName: "Upwork",
+          originalAmount: 100,
+          originalCurrency: "USD",
+          exchangeRate: -10,
+        }),
+      });
+      assert.strictEqual(res.status, 400);
+      const json = (await res.json()) as any;
+      assert.match(json.message, /exchangeRate must be a positive number/i);
+    });
   });
 });
