@@ -7,6 +7,11 @@ import {
 import { isDbConnected } from "../config/db.js";
 import { EarningsEntryModel, PlatformAccountModel, StudentModel } from "../models/index.js";
 
+/**
+ * Default INR exchange rates used when a student does not supply an explicit rate.
+ * Updated periodically; for exact conversions the student should provide the rate
+ * from their platform payout receipt.
+ */
 const DEFAULT_EXCHANGE_RATES: Record<string, number> = {
   USD: 83.2,
   EUR: 91.5,
@@ -14,6 +19,14 @@ const DEFAULT_EXCHANGE_RATES: Record<string, number> = {
   INR: 1.0,
 };
 
+/** Fallback exchange rate applied when the currency is unrecognised. */
+const FALLBACK_EXCHANGE_RATE = 83.2;
+
+/**
+ * Retrieves earnings records. When called with a studentId, returns only that
+ * student's records (used for STUDENT role scoping). Without a studentId, returns
+ * the full institutional ledger (institutional roles only).
+ */
 export async function getEarningsService(studentId?: string): Promise<EarningsEntry[]> {
   if (isDbConnected()) {
     const query = studentId ? { studentId } : {};
@@ -35,9 +48,17 @@ export interface CreateEarningInput {
   screenshotUrl?: string;
 }
 
+/**
+ * Records a new external freelance earning for a student. The record always starts
+ * in PENDING state — it must be explicitly verified by an institutional role before
+ * it counts toward the student's earnings total or tier progression.
+ *
+ * Performs a server-side duplicate check (studentId + platformName + amount + date)
+ * before inserting; a race condition is caught by the unique index at the DB layer.
+ */
 export async function submitEarningService(input: CreateEarningInput): Promise<EarningsEntry> {
   const currency = (input.originalCurrency || "USD").toUpperCase();
-  const rate = input.exchangeRate || DEFAULT_EXCHANGE_RATES[currency] || 83.2;
+  const rate = input.exchangeRate || DEFAULT_EXCHANGE_RATES[currency] || FALLBACK_EXCHANGE_RATE;
   const earningDate = input.earningDate || new Date().toISOString().split("T")[0];
   const convertedAmount = Number((input.originalAmount * rate).toFixed(2));
 
@@ -106,6 +127,15 @@ export async function submitEarningService(input: CreateEarningInput): Promise<E
   return newEarning;
 }
 
+/**
+ * Verifies or rejects a PENDING earning. Only one decision is allowed — a second
+ * attempt on an already-decided record returns 409 (conflict), preventing
+ * double-counting when two institutional reviewers act simultaneously.
+ *
+ * On VERIFIED, recalculates and persists the student's cumulative verified total
+ * from all verified entries (not by incrementing), so the figure stays consistent
+ * even if records are later corrected.
+ */
 export async function verifyEarningService(
   id: string,
   verifiedBy: string = "FACULTY_DIRECTOR",
@@ -177,6 +207,11 @@ export async function verifyEarningService(
   return earning;
 }
 
+/**
+ * Computes a summary of an individual student's (or all students') earnings,
+ * broken down by verification state. The sum of verified + pending + rejected
+ * always equals totalSubmitted — this invariant is verified in tests.
+ */
 export async function getEarningsSummaryService(studentId?: string): Promise<EarningsSummary> {
   const list = await getEarningsService(studentId);
   let totalSubmitted = 0;
@@ -216,6 +251,10 @@ export async function getEarningsSummaryService(studentId?: string): Promise<Ear
   };
 }
 
+/**
+ * Returns the connected platform accounts (Upwork, Fiverr, etc.) for a given
+ * student, or all accounts when no studentId is supplied (institutional roles).
+ */
 export async function getPlatformAccountsService(studentId?: string): Promise<PlatformAccount[]> {
   if (isDbConnected()) {
     const query = studentId ? { studentId } : {};
