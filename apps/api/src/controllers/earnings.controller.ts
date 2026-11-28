@@ -18,6 +18,11 @@ const errorResponse = (res: Response, message: string, status = 400) =>
 const getParam = (param: string | string[] | undefined): string =>
   Array.isArray(param) ? param[0] : param || "";
 
+/**
+ * Lists earnings records scoped by caller role: students see only their own
+ * records (and receive 403 if querying another studentId), while authorized
+ * institutional roles may optionally filter by `req.query.studentId`.
+ */
 export async function getEarningsHandler(req: Request, res: Response): Promise<void> {
   const user = req.user;
   if (!user) {
@@ -170,6 +175,10 @@ export async function submitEarningHandler(req: Request, res: Response): Promise
   }
 }
 
+/**
+ * Approves or rejects a pending earning record. Derives `verifiedBy` strictly
+ * from the authenticated user rather than trusting any client-supplied field.
+ */
 export async function verifyEarningHandler(req: Request, res: Response): Promise<void> {
   const user = req.user;
   if (!user) {
