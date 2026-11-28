@@ -7,6 +7,10 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { formatDate } from "@/lib/format";
 import { IconSafeguards } from "@/components/ui/icons";
 
+/**
+ * Displays the institutional Academic Safeguards & Gates overview, including
+ * CGPA requirements, weekly hour caps, and exam blackout policies.
+ */
 export function SafeguardsScreen() {
   return (
     <div className="space-y-7">

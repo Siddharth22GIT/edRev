@@ -16,6 +16,10 @@ import { useAuth } from "@/lib/auth-context";
 import { formatCurrency } from "@/lib/format";
 import { IconCheckCircle, IconClock, IconGraduationCap, IconProposals, IconUserCheck } from "@/components/ui/icons";
 
+/**
+ * Staff-only institutional analytics view showing placement rates, proposal
+ * win rates, tier distribution, and weekly platform activity.
+ */
 export function AnalyticsScreen() {
   return (
     <RequirePermission
