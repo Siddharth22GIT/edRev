@@ -41,6 +41,10 @@ function getCurrentWeekDays(): Array<{ dateStr: string; label: string }> {
   return days;
 }
 
+/**
+ * Computes institutional dashboard summary metrics (active students, open
+ * opportunity pipeline, verified earnings, compliance rate, and completion rate).
+ */
 export async function getDashboardMetricsService(): Promise<DashboardMetrics> {
   if (isDbConnected()) {
     const activeStudents = await StudentModel.countDocuments({ status: "ACTIVE" });
@@ -95,6 +99,10 @@ export async function getDashboardMetricsService(): Promise<DashboardMetrics> {
   };
 }
 
+/**
+ * Aggregates institutional analytics: student tier distribution, placement rate,
+ * proposal win rate, average bid-to-allocation response hours, and weekly activity.
+ */
 export async function getAnalyticsService(): Promise<AnalyticsSnapshot> {
   if (isDbConnected()) {
     // 1. Students grouped by tier
