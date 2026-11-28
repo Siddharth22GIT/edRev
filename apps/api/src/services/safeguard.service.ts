@@ -16,6 +16,17 @@ import {
   StudentModel,
 } from "../models/index.js";
 
+/**
+ * Runs all five eligibility gates for a student before they can receive an allocation:
+ *  1. Tier eligibility — student tier must meet or exceed the opportunity's required tier.
+ *  2. CGPA eligibility — academic snapshot must be in ELIGIBLE state.
+ *  3. Hour eligibility — student must not have hit the weekly work-hour cap (unless overridden).
+ *  4. Blackout eligibility — no active exam blackout period for the current date.
+ *  5. Compliance eligibility — student must not be in NON_COMPLIANT academic standing.
+ *
+ * Returns a {@link SafeguardCheck} with per-gate boolean flags and a human-readable
+ * list of blocking reasons. The allocation service calls this before proceeding.
+ */
 export async function checkSafeguardsService(studentId: string, opportunityId?: string): Promise<SafeguardCheck> {
   if (isDbConnected()) {
     const student = await StudentModel.findOne({ id: studentId }).lean<Student>();
@@ -69,6 +80,11 @@ export async function checkSafeguardsService(studentId: string, opportunityId?: 
   return mockCheckSafeguards(studentId, opportunityId);
 }
 
+/**
+ * Returns all institutional safeguard configuration records (e.g. hour caps,
+ * CGPA thresholds). These are managed by coordinators and faculty directors,
+ * and are read by the front-end Safeguard Monitor screen.
+ */
 export async function getSafeguardsService(): Promise<Safeguard[]> {
   if (isDbConnected()) {
     const list = await SafeguardModel.find().lean();
