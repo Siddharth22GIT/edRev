@@ -2,6 +2,10 @@
 
 **Next:** fix the project review findings below (R-01 first), then Phase 5 (polish) in `docs/improvement-plan.md`. Phase 4 is on `main` and GitHub. Email codes are merged into `main` and pushed (23 Nov 2026); real emails tested with the Gmail App password.
 
+## Live email codes fixed with Brevo (30 Nov 2026)
+
+Codes never arrived on the live site: Render's free plan blocks outbound SMTP ports (25/465/587), so Gmail SMTP failed silently there (it works on a laptop). The API now sends through **Brevo's HTTPS API** when `BREVO_API_KEY` is set (MAIL-05/06 in `docs/modules/email-codes.md`). 5 new tests (`mail-brevo.test.ts`, fetch is faked). **To do (user):** create a free Brevo account, verify the sender address, create an API key, add `BREVO_API_KEY` and `MAIL_FROM` on Render, then test Forgot password on edrev.vercel.app and check Render logs for `[mail]`.
+
 ## Email codes: sign-up verification and forgot password, done 22 Nov 2026
 
 Full doc: `docs/modules/email-codes.md` (local). Edge cases OTP-*, VERIFY-*, RESET-*, MAIL-* in `docs/edge-cases.md`.

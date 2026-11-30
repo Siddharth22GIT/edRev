@@ -26,26 +26,44 @@ export function productionConfigProblems(env: NodeJS.ProcessEnv = process.env): 
   return problems;
 }
 
-export type MailTransportName = "memory" | "console" | "smtp";
+export type MailTransportName = "memory" | "console" | "smtp" | "brevo";
 
 /**
  * Email codes (docs/modules/email-codes.md §6): where emails go. MAIL_TRANSPORT forces one; the Node test runner
- * gets the in-memory outbox; production and any server with SMTP_USER + SMTP_PASS sends for real; otherwise
+ * gets the in-memory outbox; a BREVO_API_KEY sends through Brevo's HTTPS API (the live site: Render's free plan
+ * blocks SMTP ports, MAIL-05); otherwise production and any server with SMTP_USER + SMTP_PASS uses SMTP, and
  * development prints emails (and their codes) in the API terminal.
  */
 export function mailTransportName(env: NodeJS.ProcessEnv = process.env): MailTransportName {
   const forced = env.MAIL_TRANSPORT;
-  if (forced === "memory" || forced === "console" || forced === "smtp") return forced;
+  if (forced === "memory" || forced === "console" || forced === "smtp" || forced === "brevo") return forced;
   if (env.NODE_TEST_CONTEXT) return "memory";
+  if (env.BREVO_API_KEY) return "brevo";
   if (isProduction(env) || (env.SMTP_USER && env.SMTP_PASS)) return "smtp";
   return "console";
+}
+
+/** The sender of real emails: MAIL_FROM ("Name <email>" or a bare email), else SMTP_USER. Brevo needs it verified. */
+export function mailSender(env: NodeJS.ProcessEnv = process.env): { name: string; email: string } | null {
+  const raw = (env.MAIL_FROM ?? "").trim();
+  const named = raw.match(/^"?([^"<]*?)"?\s*<([^<>\s]+@[^<>\s]+)>$/);
+  if (named) return { name: named[1].trim() || "REVALANCHE", email: named[2] };
+  if (/^[^\s@<>]+@[^\s@<>]+$/.test(raw)) return { name: "REVALANCHE", email: raw };
+  if (env.SMTP_USER) return { name: "REVALANCHE", email: env.SMTP_USER.trim() };
+  return null;
 }
 
 /** MAIL-02: problems that must stop a production server from starting (kept apart from the S2 secret check). */
 export function mailConfigProblems(env: NodeJS.ProcessEnv = process.env): string[] {
   if (!isProduction(env)) return [];
-  if (mailTransportName(env) !== "smtp") return ["MAIL_TRANSPORT must be smtp in production (students need their email codes)."];
+  const transport = mailTransportName(env);
   const problems: string[] = [];
+  if (transport === "brevo") {
+    if (!env.BREVO_API_KEY) problems.push("BREVO_API_KEY is not set (email codes can't be sent).");
+    if (!mailSender(env)) problems.push("MAIL_FROM is not set (the sender verified in Brevo).");
+    return problems;
+  }
+  if (transport !== "smtp") return ["MAIL_TRANSPORT must be brevo or smtp in production (students need their email codes)."];
   if (!env.SMTP_USER) problems.push("SMTP_USER is not set (email codes can't be sent).");
   if (!env.SMTP_PASS) problems.push("SMTP_PASS is not set (email codes can't be sent).");
   return problems;

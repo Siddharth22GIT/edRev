@@ -1,8 +1,8 @@
 import nodemailer, { type Transporter } from "nodemailer";
-import { mailTransportName } from "../config/runtime.js";
+import { mailSender, mailTransportName } from "../config/runtime.js";
 
-// Email codes (docs/modules/email-codes.md §6). One small sender with three transports:
-// memory (tests), console (development: printed in the API terminal) and smtp (Gmail App password, free).
+// Email codes (docs/modules/email-codes.md §6). One small sender with four transports: memory (tests), console
+// (development: printed in the API terminal), brevo (HTTPS API, the live site) and smtp (Gmail App password, laptop).
 
 export interface MailMessage {
   to: string;
@@ -37,6 +37,35 @@ function smtpTransport(): Transporter {
   return smtp;
 }
 
+export const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
+
+/**
+ * MAIL-05: Brevo's transactional email API over HTTPS (port 443). Render's free plan blocks the SMTP ports, so the
+ * live site sends this way. Brevo accepts one body type per request, so the (plain) HTML version is sent.
+ * Throws with Brevo's status and message when it refuses (MAIL-06: wrong key, unverified sender, DMARC).
+ */
+async function sendWithBrevo(message: MailMessage): Promise<void> {
+  const apiKey = process.env.BREVO_API_KEY;
+  const sender = mailSender();
+  if (!apiKey) throw new Error("BREVO_API_KEY is not set");
+  if (!sender) throw new Error("no sender: set MAIL_FROM to a sender verified in Brevo");
+  const res = await fetch(BREVO_API_URL, {
+    method: "POST",
+    headers: { "api-key": apiKey, "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({
+      sender,
+      to: [{ email: message.to }],
+      subject: message.subject,
+      htmlContent: message.html ?? `<p>${esc(message.text).replace(/\n/g, "<br>")}</p>`,
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => "")).slice(0, 300);
+    throw new Error(`Brevo answered ${res.status}${detail ? `: ${detail}` : ""}`);
+  }
+}
+
 /**
  * Sends one email. Returns false (and logs) when sending fails: callers never change their answer because of it
  * (VERIFY-08), the student can simply ask for a new code.
@@ -50,6 +79,10 @@ export async function sendMail(message: MailMessage): Promise<boolean> {
     }
     if (transport === "console") {
       console.log(`\n[mail] To: ${message.to}\n[mail] Subject: ${message.subject}\n${message.text}\n`);
+      return true;
+    }
+    if (transport === "brevo") {
+      await sendWithBrevo(message);
       return true;
     }
     const from = process.env.MAIL_FROM ?? `"REVALANCHE" <${process.env.SMTP_USER}>`;
