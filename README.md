@@ -160,6 +160,8 @@ Every status change is a conditional update (`findOneAndUpdate({ …, status: ex
 
 Permissions are defined in [`packages/types/src/permissions.ts`](packages/types/src/permissions.ts).
 
+Step-by-step instructions for every role are in [USER_GUIDE.md](USER_GUIDE.md).
+
 ## Tech stack
 
 | Layer | Tools |
