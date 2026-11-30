@@ -9,6 +9,7 @@ import { RequirePermission } from "@/components/ui/require-permission";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SafeguardLimitsCard } from "@/components/settings/safeguard-limits-card";
 import { SignupCatalogCard } from "@/components/settings/signup-catalog-card";
+import { ExchangeRatesCard } from "@/components/settings/exchange-rates-card";
 import { useApi } from "@/lib/api";
 import { useToast } from "@/lib/toast";
 
@@ -47,6 +48,10 @@ export function SettingsScreen() {
         {/* Sign-up details: the course → program list for the sign-up form */}
         <div className="mt-7">
           <SignupCatalogCard />
+        </div>
+        {/* A2: exchange rates for earnings */}
+        <div className="mt-7">
+          <ExchangeRatesCard />
         </div>
       </RequirePermission>
     </div>

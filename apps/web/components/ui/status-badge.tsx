@@ -1,5 +1,4 @@
 import { Badge } from "./badge";
-import { titleCase } from "@/lib/format";
 
 type BadgeTone = "orange" | "blue" | "green" | "amber" | "red" | "slate" | "violet";
 
@@ -7,6 +6,12 @@ const toneByStatus: Record<string, BadgeTone> = {
   new: "orange",
   open: "orange",
   reviewing: "blue",
+  in_progress: "blue",
+  in_review: "blue",
+  completed: "green",
+  not_started: "slate",
+  cancelled: "slate",
+  withdrawn: "slate",
   under_review: "blue",
   submitted: "blue",
   shortlisted: "blue",
@@ -28,5 +33,7 @@ const toneByStatus: Record<string, BadgeTone> = {
 
 export function StatusBadge({ status }: { status: string }) {
   const normalized = (status || "").toLowerCase().replace(/\s+/g, "_");
-  return <Badge tone={toneByStatus[normalized] ?? "slate"}>{titleCase(status.replace(/_/g, " "))}</Badge>;
+  // B2: "IN_PROGRESS" → "In progress" (never raw codes on screen)
+  const words = (status || "").replace(/[_-]+/g, " ").trim().toLowerCase();
+  return <Badge tone={toneByStatus[normalized] ?? "slate"}>{words.charAt(0).toUpperCase() + words.slice(1)}</Badge>;
 }

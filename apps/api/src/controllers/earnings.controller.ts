@@ -1,11 +1,14 @@
 import type { Request, Response } from "express";
-import { PERMISSIONS, type Role } from "@edurev/types";
+import { EARNING_CURRENCIES, EARNING_TEXT_LIMITS, isEarningCurrency, MAX_EARNING_AMOUNT, MAX_EXCHANGE_RATE, PERMISSIONS, type Role } from "@edurev/types";
 import {
   getEarningsService,
   getEarningsSummaryService,
+  getExchangeRatesService,
   getPlatformAccountsService,
+  reopenEarningService,
   submitEarningService,
   verifyEarningService,
+  withStudentNames,
 } from "../services/earnings.service.js";
 import { screenshotProblem } from "../utils/uploads.js";
 
@@ -48,7 +51,9 @@ export async function getEarningsHandler(req: Request, res: Response): Promise<v
   }
 
   try {
-    const data = await getEarningsService(studentId);
+    const list = await getEarningsService(studentId);
+    // B2: staff see names; a student's own list doesn't need them
+    const data = user.role === "STUDENT" ? list : await withStudentNames(list);
     res.json({ data });
   } catch (err: any) {
     errorResponse(res, err.message || "Failed to fetch earnings.", 500);
@@ -134,14 +139,29 @@ export async function submitEarningHandler(req: Request, res: Response): Promise
     errorResponse(res, "originalAmount must be a positive number.");
     return;
   }
+  if (numAmount > MAX_EARNING_AMOUNT) {
+    errorResponse(res, `originalAmount looks too large (at most ${MAX_EARNING_AMOUNT.toLocaleString("en-IN")}). Check for a typo.`);
+    return;
+  }
 
-  let numExchangeRate: number | undefined;
-  if (exchangeRate !== undefined && exchangeRate !== null && exchangeRate !== "") {
-    numExchangeRate = Number(exchangeRate);
-    if (isNaN(numExchangeRate) || numExchangeRate <= 0) {
-      errorResponse(res, "exchangeRate must be a positive number.");
-      return;
-    }
+  // A2: only the institution's currencies, and never the student's own exchange rate (ignored if sent)
+  if (!isEarningCurrency(originalCurrency)) {
+    errorResponse(res, `Choose a currency from the list (${EARNING_CURRENCIES.join(", ")}).`);
+    return;
+  }
+  void exchangeRate;
+
+  // A2: text limits (they also keep the verification screens readable)
+  const tooLong = (
+    [
+      ["Platform", platformName, EARNING_TEXT_LIMITS.platformName],
+      ["Project title", projectTitle, EARNING_TEXT_LIMITS.projectTitle],
+      ["Proof note", evidence, EARNING_TEXT_LIMITS.evidence],
+    ] as const
+  ).find(([, value, max]) => value !== undefined && value !== null && (typeof value !== "string" || value.trim().length > max));
+  if (tooLong) {
+    errorResponse(res, `${tooLong[0]} must be text of at most ${tooLong[2]} characters.`);
+    return;
   }
 
   // S10: a screenshot must be a real image file (checked by its bytes), never a link or script URL
@@ -157,8 +177,7 @@ export async function submitEarningHandler(req: Request, res: Response): Promise
       platformName: String(platformName).trim(),
       projectTitle: projectTitle ? String(projectTitle).trim() : undefined,
       originalAmount: numAmount,
-      originalCurrency: String(originalCurrency).trim(),
-      exchangeRate: numExchangeRate,
+      originalCurrency: String(originalCurrency).trim().toUpperCase(),
       earningDate: earningDate ? String(earningDate) : undefined,
       evidence: evidence ? String(evidence).trim() : "Proof of payout submitted",
       screenshotUrl: screenshotUrl ? String(screenshotUrl) : undefined,
@@ -177,7 +196,7 @@ export async function verifyEarningHandler(req: Request, res: Response): Promise
     return;
   }
 
-  const { status = "VERIFIED", rejectionReason } = req.body;
+  const { status = "VERIFIED", rejectionReason, exchangeRate } = req.body ?? {};
   if (status !== "VERIFIED" && status !== "REJECTED") {
     errorResponse(res, "status must be either VERIFIED or REJECTED.", 400);
     return;
@@ -186,6 +205,20 @@ export async function verifyEarningHandler(req: Request, res: Response): Promise
   if (status === "REJECTED" && (!rejectionReason || typeof rejectionReason !== "string" || !rejectionReason.trim())) {
     errorResponse(res, "rejectionReason is required when rejecting an earning.", 400);
     return;
+  }
+  if (typeof rejectionReason === "string" && rejectionReason.trim().length > EARNING_TEXT_LIMITS.reason) {
+    errorResponse(res, `rejectionReason must be at most ${EARNING_TEXT_LIMITS.reason} characters.`);
+    return;
+  }
+
+  // A2: a verifier may correct the exchange rate while verifying (the old rate is kept)
+  let correctedRate: number | undefined;
+  if (exchangeRate !== undefined && exchangeRate !== null && exchangeRate !== "") {
+    correctedRate = Number(exchangeRate);
+    if (status !== "VERIFIED" || !Number.isFinite(correctedRate) || correctedRate <= 0 || correctedRate > MAX_EXCHANGE_RATE) {
+      errorResponse(res, `A corrected exchangeRate must be a number above 0 and at most ${MAX_EXCHANGE_RATE}, and only when verifying.`);
+      return;
+    }
   }
 
   // Derive verifier strictly from authenticated user
@@ -197,7 +230,8 @@ export async function verifyEarningHandler(req: Request, res: Response): Promise
       id,
       verifiedBy,
       status,
-      rejectionReason ? String(rejectionReason).trim() : undefined
+      rejectionReason ? String(rejectionReason).trim() : undefined,
+      correctedRate
     );
     res.json({
       data,
@@ -206,6 +240,30 @@ export async function verifyEarningHandler(req: Request, res: Response): Promise
   } catch (err: any) {
     const statusCode = err.statusCode || 400;
     errorResponse(res, err.message || "Failed to update earning verification status.", statusCode);
+  }
+}
+
+/** C6 (R-18): POST /earnings/:id/reopen { reason }: a decided earning goes back to PENDING (EARNINGS_VERIFY). */
+export async function reopenEarningHandler(req: Request, res: Response): Promise<void> {
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  if (reason.length < 5 || reason.length > EARNING_TEXT_LIMITS.reason) {
+    errorResponse(res, `Give a reason of 5 to ${EARNING_TEXT_LIMITS.reason} characters for reopening this earning.`);
+    return;
+  }
+  try {
+    const data = await reopenEarningService(getParam(req.params.id), req.user!.name || req.user!.email, reason);
+    res.json({ data, message: "Earning reopened. It is waiting for a decision again." });
+  } catch (err: any) {
+    errorResponse(res, err.message || "Couldn't reopen this earning.", err.statusCode || 400);
+  }
+}
+
+/** A2: GET /earnings/rates: the institution's exchange rates, so the form can show the rupee value before sending. */
+export async function getExchangeRatesHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    res.json({ data: await getExchangeRatesService() });
+  } catch (err: any) {
+    errorResponse(res, err.message || "Couldn't read the exchange rates.", 500);
   }
 }
 

@@ -1,4 +1,4 @@
-import type { EarningsEntry, EarningsSummary, PlatformAccount } from "@edurev/types";
+import { convertToInr, effectiveExchangeRates, type EarningCurrency, type EarningsEntry, type EarningsSummary, type PlatformAccount } from "@edurev/types";
 import {
   earnings as mockEarnings,
   platformAccounts as mockPlatformAccounts,
@@ -6,13 +6,32 @@ import {
 } from "@edurev/mock-data";
 import { isDbConnected } from "../config/db.js";
 import { EarningsEntryModel, PlatformAccountModel, StudentModel } from "../models/index.js";
+import { getSettingsService } from "./analytics.service.js";
 
-const DEFAULT_EXCHANGE_RATES: Record<string, number> = {
-  USD: 83.2,
-  EUR: 91.5,
-  GBP: 108.0,
-  INR: 1.0,
-};
+/** A2: the institution's rate table (Settings.exchangeRates on top of DEFAULT_EXCHANGE_RATES). */
+export async function getExchangeRatesService(): Promise<Record<EarningCurrency, number>> {
+  const settings = await getSettingsService();
+  return effectiveExchangeRates(settings.exchangeRates);
+}
+
+/** C6 + R-18: a student's verified total, recalculated from the ledger in one update (no read-then-save). */
+export async function recalculateStudentEarnings(studentId: string): Promise<number> {
+  if (isDbConnected()) {
+    const [row] = await EarningsEntryModel.aggregate<{ total: number }>([
+      { $match: { studentId, verificationStatus: "VERIFIED" } },
+      { $group: { _id: null, total: { $sum: "$convertedAmount" } } },
+    ]);
+    const total = Number((row?.total ?? 0).toFixed(2));
+    await StudentModel.updateOne({ id: studentId }, { $set: { earnings: total } });
+    return total;
+  }
+  const total = Number(
+    mockEarnings.filter((e) => e.studentId === studentId && e.verificationStatus === "VERIFIED").reduce((sum, e) => sum + (e.convertedAmount || 0), 0).toFixed(2)
+  );
+  const student = mockStudents.find((st) => st.id === studentId);
+  if (student) student.earnings = total;
+  return total;
+}
 
 export async function getEarningsService(studentId?: string): Promise<EarningsEntry[]> {
   if (isDbConnected()) {
@@ -23,12 +42,27 @@ export async function getEarningsService(studentId?: string): Promise<EarningsEn
   return studentId ? mockEarnings.filter((x) => x.studentId === studentId) : [...mockEarnings];
 }
 
+/** B2: staff lists show the student's name instead of an id like "stu-202" (one query for the whole list). */
+export async function withStudentNames(list: EarningsEntry[]): Promise<EarningsEntry[]> {
+  const ids = [...new Set(list.map((e) => e.studentId))];
+  if (ids.length === 0) return list;
+  const names = new Map<string, string>();
+  if (isDbConnected()) {
+    const rows = await StudentModel.find({ id: { $in: ids } }, { id: 1, name: 1 }).lean<Array<{ id: string; name: string }>>();
+    for (const r of rows) names.set(r.id, r.name);
+  } else {
+    for (const st of mockStudents) if (ids.includes(st.id)) names.set(st.id, st.name);
+  }
+  return list.map((e) => ({ ...e, studentName: names.get(e.studentId) ?? e.studentId }));
+}
+
 export interface CreateEarningInput {
   studentId: string;
   platformName: string;
   projectTitle?: string;
   originalAmount: number;
   originalCurrency: string;
+  /** Ignored since A2: the rate always comes from the institution's table. Kept so old clients still work. */
   exchangeRate?: number;
   earningDate?: string;
   evidence?: string;
@@ -36,18 +70,21 @@ export interface CreateEarningInput {
 }
 
 export async function submitEarningService(input: CreateEarningInput): Promise<EarningsEntry> {
-  const currency = (input.originalCurrency || "USD").toUpperCase();
-  const rate = input.exchangeRate || DEFAULT_EXCHANGE_RATES[currency] || 83.2;
+  const currency = (input.originalCurrency || "USD").toUpperCase() as EarningCurrency;
+  // A2: never the student's own rate. The controller has already checked the currency is on the list.
+  const rate = (await getExchangeRatesService())[currency];
   const earningDate = input.earningDate || new Date().toISOString().split("T")[0];
-  const convertedAmount = Number((input.originalAmount * rate).toFixed(2));
+  const convertedAmount = convertToInr(input.originalAmount, rate);
 
-  // Server-side duplicate checking (studentId + platformName + originalAmount + earningDate)
+  // Server-side duplicate checking (studentId + platformName + originalAmount + earningDate).
+  // A6: a REJECTED entry doesn't count, so a corrected resubmission is allowed.
   if (isDbConnected()) {
     const existing = await EarningsEntryModel.findOne({
       studentId: input.studentId,
       platformName: input.platformName,
       originalAmount: input.originalAmount,
       earningDate,
+      verificationStatus: { $in: ["PENDING", "VERIFIED"] },
     });
     if (existing) {
       const err: any = new Error("Duplicate earning submission detected for this platform, date, and amount.");
@@ -60,7 +97,8 @@ export async function submitEarningService(input: CreateEarningInput): Promise<E
         x.studentId === input.studentId &&
         x.platformName === input.platformName &&
         x.originalAmount === input.originalAmount &&
-        x.earningDate === earningDate
+        x.earningDate === earningDate &&
+        x.verificationStatus !== "REJECTED"
     );
     if (dup) {
       const err: any = new Error("Duplicate earning submission detected.");
@@ -110,15 +148,25 @@ export async function verifyEarningService(
   id: string,
   verifiedBy: string = "FACULTY_DIRECTOR",
   status: "VERIFIED" | "REJECTED" = "VERIFIED",
-  rejectionReason?: string
+  rejectionReason?: string,
+  /** A2: a verifier may correct the rate when verifying (the old rate is kept in rateCorrectedFrom). */
+  correctedRate?: number
 ): Promise<EarningsEntry> {
   if (isDbConnected()) {
+    // A2: work out the corrected amount from the stored entry (amount x corrected rate)
+    let rateFields: Record<string, number> = {};
+    if (status === "VERIFIED" && correctedRate !== undefined) {
+      const current = await EarningsEntryModel.findOne({ id, verificationStatus: "PENDING" }).lean<EarningsEntry>();
+      if (current && current.exchangeRate !== correctedRate) {
+        rateFields = { exchangeRate: correctedRate, convertedAmount: convertToInr(current.originalAmount, correctedRate), rateCorrectedFrom: current.exchangeRate };
+      }
+    }
     // E6: decide only if the earning is still PENDING, in one database update. Two verifiers acting at
     // the same moment can't both succeed: the second finds nothing PENDING and gets 409.
     const decision =
       status === "REJECTED"
         ? { $set: { verificationStatus: status, verifiedBy, verifiedAt: new Date().toISOString(), rejectionReason: rejectionReason || "No rejection reason provided" } }
-        : { $set: { verificationStatus: status, verifiedBy, verifiedAt: new Date().toISOString() }, $unset: { rejectionReason: 1 } };
+        : { $set: { verificationStatus: status, verifiedBy, verifiedAt: new Date().toISOString(), ...rateFields }, $unset: { rejectionReason: 1 } };
     const earning = await EarningsEntryModel.findOneAndUpdate({ id, verificationStatus: "PENDING" }, decision, { new: true });
     if (!earning) {
       const current = await EarningsEntryModel.findOne({ id }).lean<EarningsEntry>();
@@ -127,19 +175,8 @@ export async function verifyEarningService(
       throw err;
     }
 
-    if (status === "VERIFIED") {
-      const student = await StudentModel.findOne({ id: earning.studentId });
-      if (student) {
-        // Calculate true total verified earnings from all verified entries to prevent double-counting
-        const allVerified = await EarningsEntryModel.find({
-          studentId: earning.studentId,
-          verificationStatus: "VERIFIED",
-        }).lean();
-        const verifiedTotal = allVerified.reduce((sum, item) => sum + (item.convertedAmount || 0), 0);
-        student.earnings = verifiedTotal;
-        await student.save();
-      }
-    }
+    // C6: the verified total is recalculated from the ledger in one update (no read-then-save)
+    if (status === "VERIFIED") await recalculateStudentEarnings(earning.studentId);
 
     return stripMongoFields<EarningsEntry>(earning.toObject());
   }
@@ -165,15 +202,68 @@ export async function verifyEarningService(
     earning.rejectionReason = rejectionReason || "No rejection reason provided";
   } else {
     earning.rejectionReason = undefined;
-    const student = mockStudents.find((s) => s.id === earning.studentId);
-    if (student) {
-      const verifiedTotal = mockEarnings
-        .filter((e) => e.studentId === earning.studentId && e.verificationStatus === "VERIFIED")
-        .reduce((sum, e) => sum + (e.convertedAmount || 0), 0);
-      student.earnings = verifiedTotal;
+    if (correctedRate !== undefined && correctedRate !== earning.exchangeRate) {
+      earning.rateCorrectedFrom = earning.exchangeRate;
+      earning.exchangeRate = correctedRate;
+      earning.convertedAmount = convertToInr(earning.originalAmount, correctedRate);
     }
+    await recalculateStudentEarnings(earning.studentId);
   }
 
+  return earning;
+}
+
+function earningError(message: string, statusCode: number): Error {
+  const err: any = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
+
+/**
+ * C6 (R-18): a verifier reopens a decided earning (VERIFIED or REJECTED -> PENDING) with a reason, for example a
+ * verification made by mistake. Conditional update, history kept, the student's total recalculated.
+ */
+export async function reopenEarningService(id: string, by: string, reason: string): Promise<EarningsEntry> {
+  const at = new Date().toISOString();
+  if (isDbConnected()) {
+    const current = await EarningsEntryModel.findOne({ id }).lean<EarningsEntry>();
+    if (!current) throw earningError("Earning record not found.", 404);
+    if (current.verificationStatus === "PENDING") throw earningError("This earning is already waiting for a decision.", 409);
+    let earning;
+    try {
+      earning = await EarningsEntryModel.findOneAndUpdate(
+        { id, verificationStatus: current.verificationStatus },
+        {
+          $set: { verificationStatus: "PENDING" },
+          $unset: { verifiedBy: 1, verifiedAt: 1, rejectionReason: 1 },
+          $push: { reopenHistory: { at, by, reason, from: current.verificationStatus } },
+        },
+        { new: true }
+      );
+    } catch (error: any) {
+      // A6: a rejected entry whose corrected resubmission is already recorded can't come back as a second copy
+      if (error?.code === 11000) throw earningError("A newer submission of this earning is already recorded, so this one can't be reopened.", 409);
+      throw error;
+    }
+    if (!earning) throw earningError("Someone else changed this earning at the same moment. Refresh and try again.", 409);
+    if (current.verificationStatus === "VERIFIED") await recalculateStudentEarnings(earning.studentId);
+    return stripMongoFields<EarningsEntry>(earning.toObject());
+  }
+
+  const earning = mockEarnings.find((x) => x.id === id);
+  if (!earning) throw earningError("Earning record not found.", 404);
+  if (earning.verificationStatus === "PENDING") throw earningError("This earning is already waiting for a decision.", 409);
+  const live = mockEarnings.some(
+    (x) => x.id !== id && x.studentId === earning.studentId && x.platformName === earning.platformName && x.originalAmount === earning.originalAmount && x.earningDate === earning.earningDate && x.verificationStatus !== "REJECTED"
+  );
+  if (earning.verificationStatus === "REJECTED" && live) throw earningError("A newer submission of this earning is already recorded, so this one can't be reopened.", 409);
+  const from = earning.verificationStatus;
+  earning.verificationStatus = "PENDING";
+  earning.verifiedBy = undefined;
+  earning.verifiedAt = undefined;
+  earning.rejectionReason = undefined;
+  earning.reopenHistory = [...(earning.reopenHistory ?? []), { at, by, reason, from }];
+  if (from === "VERIFIED") await recalculateStudentEarnings(earning.studentId);
   return earning;
 }
 

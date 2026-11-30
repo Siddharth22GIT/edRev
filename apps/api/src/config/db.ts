@@ -20,6 +20,9 @@ export async function connectDB(): Promise<boolean> {
     });
     isConnected = true;
     console.log("✅ MongoDB connected successfully to", uri.replace(/\/\/[^:]+:[^@]+@/, "//***:***@"));
+    // One-time index changes (utils/migrations.ts); imported lazily so this file stays free of model imports
+    const { runIndexMigrations } = await import("../utils/migrations.js");
+    await runIndexMigrations();
     return true;
   } catch (error) {
     console.warn("⚠️ Could not connect to MongoDB:", (error as Error).message);

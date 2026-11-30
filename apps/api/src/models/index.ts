@@ -221,12 +221,22 @@ const earningsEntrySchema = new Schema<EarningsEntry>(
     verifiedBy: { type: String },
     verifiedAt: { type: String },
     rejectionReason: { type: String },
+    // A2: the rate before a verifier corrected it
+    rateCorrectedFrom: { type: Number },
+    // C6: reopened decisions (who, when, why, from which status)
+    reopenHistory: { type: [{ at: String, by: String, reason: String, from: String, _id: false }], default: undefined },
   },
   { timestamps: true }
 );
 
-// E6: the same earning (student + platform + amount + date) can only be recorded once, even on a double-click
-earningsEntrySchema.index({ studentId: 1, platformName: 1, originalAmount: 1, earningDate: 1 }, { unique: true });
+// E6 + A6: the same earning (student + platform + amount + date) can only be recorded once while it is PENDING or
+// VERIFIED, even on a double-click. A REJECTED entry no longer blocks a corrected resubmission.
+// (utils/migrations.ts drops the old index that also counted REJECTED entries.)
+export const EARNING_UNIQUE_INDEX = "one_live_earning_per_entry";
+earningsEntrySchema.index(
+  { studentId: 1, platformName: 1, originalAmount: 1, earningDate: 1 },
+  { unique: true, name: EARNING_UNIQUE_INDEX, partialFilterExpression: { verificationStatus: { $in: ["PENDING", "VERIFIED"] } } }
+);
 
 // 6. PlatformAccount Model
 const platformAccountSchema = new Schema<PlatformAccount>(
@@ -357,6 +367,8 @@ const settingsSchema = new Schema<SettingsDocument>(
     safeguardLimits: { type: Schema.Types.Mixed },
     // Sign-up details: course → program list (validated by catalogProblems)
     signupCatalog: { type: Schema.Types.Mixed },
+    // A2: rupees per unit for each allowed currency (Administrator, /settings)
+    exchangeRates: { type: Schema.Types.Mixed },
   },
   { timestamps: true }
 );

@@ -8,7 +8,7 @@ import {
   getSettingsService,
   updateSettingsService,
 } from "../services/analytics.service.js";
-import { catalogProblems, type SettingsSummary } from "@edurev/types";
+import { catalogProblems, exchangeRatesProblems, type SettingsSummary } from "@edurev/types";
 import { getOpportunitiesService } from "../services/opportunity.service.js";
 
 const errorResponse = (res: Response, message: string, status = 400) =>
@@ -158,8 +158,18 @@ export async function updateSettingsHandler(req: Request, res: Response): Promis
     update.signupCatalog = checked.catalog;
   }
 
+  // A2: exchange rates (rupees per unit) for the allowed currencies
+  if (body.exchangeRates !== undefined) {
+    const checked = exchangeRatesProblems(body.exchangeRates);
+    if (!checked.rates) {
+      errorResponse(res, checked.problems.slice(0, 5).join(" "));
+      return;
+    }
+    update.exchangeRates = checked.rates;
+  }
+
   if (Object.keys(update).length === 0) {
-    errorResponse(res, "Nothing to update. Editable fields: organizationName, notificationEmail, timezone, weeklyDigestEnabled, signupEnabled, allowedSignupDomains, signupCatalog.");
+    errorResponse(res, "Nothing to update. Editable fields: organizationName, notificationEmail, timezone, weeklyDigestEnabled, signupEnabled, allowedSignupDomains, signupCatalog, exchangeRates.");
     return;
   }
 
