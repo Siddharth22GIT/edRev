@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { DEFAULT_USER_PREFERENCES, type AuthResponse, type User, type UserPreferences } from "@edurev/types";
 import { isDbConnected } from "../config/db.js";
-import { DEV_JWT_SECRET } from "../config/runtime.js";
+import { demoLoginsBlocked, DEV_JWT_SECRET } from "../config/runtime.js";
 import { UserModel } from "../models/index.js";
 import { DEV_DEFAULT_PASSWORD, seedUsersList } from "../utils/seed.js";
 import { needsEmailVerification } from "./email-codes.service.js";
@@ -24,6 +24,13 @@ const mockPreferences = new Map<string, Partial<UserPreferences>>();
 function withPreferences<T extends { id: string; preferences?: Partial<UserPreferences> }>(user: T): T & { preferences: UserPreferences } {
   const stored = isDbConnected() ? user.preferences : mockPreferences.get(user.id);
   return { ...user, preferences: { ...DEFAULT_USER_PREFERENCES, ...(stored ?? {}) } };
+}
+
+// A9: a fixed hash to compare against when the email isn't found (same cost factor as real hashes)
+let timingHashCache: string | null = null;
+async function getTimingHash() {
+  if (!timingHashCache) timingHashCache = await bcrypt.hash("timing-equaliser-not-a-real-password", 10);
+  return timingHashCache;
 }
 
 // Pre-calculate hash for mock/fallback mode
@@ -52,6 +59,8 @@ export async function loginService(rawEmail: string, password: string): Promise<
   }
 
   if (!user || !user.passwordHash) {
+    // A9: spend the same time as a real password check, so the reply time doesn't reveal which emails have accounts
+    await bcrypt.compare(password, await getTimingHash());
     const err: any = new Error("Invalid email or password.");
     err.statusCode = 401;
     throw err;
@@ -61,6 +70,14 @@ export async function loginService(rawEmail: string, password: string): Promise<
   if (!isValidPassword) {
     const err: any = new Error("Invalid email or password.");
     err.statusCode = 401;
+    throw err;
+  }
+
+  // A1: the shared demo password is public, so a production server refuses it unless ALLOW_DEMO_LOGINS=true
+  if (password === DEV_DEFAULT_PASSWORD && demoLoginsBlocked()) {
+    const err: any = new Error("This account still uses the shared demo password, which is turned off on this server. Ask an Administrator to set a new password.");
+    err.statusCode = 403;
+    err.code = "DEMO_PASSWORD_BLOCKED";
     throw err;
   }
 

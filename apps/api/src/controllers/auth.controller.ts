@@ -4,6 +4,8 @@ import type { UserPreferences } from "@edurev/types";
 import { getSignupConfigService, signupService } from "../services/signup.service.js";
 import { forgotPasswordService, resendSignupCodeService, resetPasswordService, verifySignupService } from "../services/email-codes.service.js";
 import { clear, consume, isLimited, record } from "../utils/rate-limit.js";
+import { isProduction } from "../config/runtime.js";
+import { DEV_DEFAULT_PASSWORD } from "../utils/seed.js";
 
 const errorResponse = (res: Response, message: string, status = 400) =>
   res.status(status).json({ message });
@@ -193,7 +195,10 @@ const validEmail = (value: unknown): value is string => typeof value === "string
 const passwordProblem = (value: unknown) =>
   typeof value !== "string" || value.length < 8 || value.length > 128 || !/[A-Za-z]/.test(value) || !/\d/.test(value)
     ? "New password must be 8 to 128 characters and include a letter and a number."
-    : null;
+    : // A1: a live server never lets anyone pick the public demo password again
+      value === DEV_DEFAULT_PASSWORD && isProduction()
+      ? "That is the public demo password. Choose another one."
+      : null;
 
 function tooManyFrom(req: Request, kind: "send" | "check"): boolean {
   return kind === "send"

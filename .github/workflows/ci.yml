@@ -1,0 +1,44 @@
+# Checks every pull request and every push to main (docs/modules/ci.md).
+# Same checks as the project's "done" rule: typecheck, API tests with MongoDB, API tests in demo data mode, web build.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27017/edurev_ci
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck (all workspaces)
+        run: npm run typecheck
+      - name: API tests (MongoDB)
+        run: npm test --workspace @edurev/api
+      - name: API tests (demo data mode)
+        run: npm run test:mock --workspace @edurev/api
+      - name: Web build
+        run: npm run build --workspace @edurev/web
+      - name: API build
+        run: npm run build --workspace @edurev/api

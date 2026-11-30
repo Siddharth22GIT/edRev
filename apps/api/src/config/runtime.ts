@@ -15,6 +15,22 @@ export function demoModeAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
   return !isProduction(env) || env.ALLOW_DEMO_MODE === "true";
 }
 
+/**
+ * A1 (docs/modules/security.md §S11): demo accounts and demo records are created on an empty database only outside
+ * production, or when SEED_DEMO_DATA=true is set on purpose (a classroom demo server).
+ */
+export function shouldSeedDemoData(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !isProduction(env) || env.SEED_DEMO_DATA === "true";
+}
+
+/**
+ * A1: in production, signing in with the shared demo password is refused unless ALLOW_DEMO_LOGINS=true.
+ * The password is public (README), so a live site must not accept it by default.
+ */
+export function demoLoginsBlocked(env: NodeJS.ProcessEnv = process.env): boolean {
+  return isProduction(env) && env.ALLOW_DEMO_LOGINS !== "true";
+}
+
 /** S2: problems that must stop a production server from starting. Empty list = safe to start. */
 export function productionConfigProblems(env: NodeJS.ProcessEnv = process.env): string[] {
   if (!isProduction(env)) return [];

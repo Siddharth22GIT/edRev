@@ -1,7 +1,7 @@
 import dotenv from "dotenv";
 import { createApp } from "./app.js";
 import { connectDB } from "./config/db.js";
-import { demoModeAllowed, mailConfigProblems, productionConfigProblems } from "./config/runtime.js";
+import { demoLoginsBlocked, demoModeAllowed, mailConfigProblems, productionConfigProblems, shouldSeedDemoData } from "./config/runtime.js";
 import { seedDatabaseIfEmpty } from "./utils/seed.js";
 import { scheduleDailyChecks } from "./services/daily-checks.service.js";
 
@@ -21,7 +21,10 @@ async function startServer() {
 
   const connected = await connectDB();
   if (connected) {
-    await seedDatabaseIfEmpty();
+    // A1: production never creates the public demo accounts unless SEED_DEMO_DATA=true
+    if (shouldSeedDemoData()) await seedDatabaseIfEmpty();
+    else console.log("ℹ️ Demo data is not seeded in production (set SEED_DEMO_DATA=true to seed it). Create the first Administrator with `npm run create-admin`.");
+    if (demoLoginsBlocked()) console.log("🔒 Sign-in with the shared demo password is turned off (ALLOW_DEMO_LOGINS=true turns it on).");
   } else if (process.env.REQUIRE_DB === "true" || !demoModeAllowed()) {
     // S1: production never runs on demo data (it would accept the shared development password)
     console.error("❌ MongoDB is unavailable and demo data mode is not allowed here (REQUIRE_DB=true or NODE_ENV=production). Refusing to start.");

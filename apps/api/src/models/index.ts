@@ -395,7 +395,8 @@ const userSchema = new Schema<User>(
       admissionYear: { type: Number },
       lateralEntry: { type: Boolean },
       durationYears: { type: Number },
-      needsReview: [{ type: String }],
+      // default undefined: otherwise every user (staff too) would get an empty `signup` record
+      needsReview: { type: [String], default: undefined },
     },
     preferences: {
       celebrations: { type: Boolean },

@@ -9,7 +9,9 @@
     "start": "node dist/server.js",
     "test": "tsx --test \"src/tests/**/*.test.ts\"",
     "test:mock": "tsx --env-file=src/tests/mock.env --test \"src/tests/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "create-admin": "tsx src/scripts/accounts.ts create-admin",
+    "set-password": "tsx src/scripts/accounts.ts set-password"
   },
   "dependencies": {
     "@edurev/mock-data": "*",
