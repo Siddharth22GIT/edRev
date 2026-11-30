@@ -302,8 +302,46 @@ async function addToCatalog(courseName: string, programName: string, durationYea
   await updateSettingsService({ signupCatalog: checked.catalog });
 }
 
+/** A10: a claim older than this is treated as abandoned (the server stopped half-way), so the request isn't stuck. */
+const CLAIM_TTL_MS = 2 * 60 * 1000;
+const unclaimed = (now: Date) => ({ $or: [{ "signup.decidingAt": { $exists: false } }, { "signup.decidingAt": { $lt: new Date(now.getTime() - CLAIM_TTL_MS).toISOString() } }] });
+
+/**
+ * A10 (R-06): approving claims the request first, in one conditional update, so two staff deciding at the same
+ * moment can't both act (the second gets 409). The claim is released if anything fails.
+ */
+async function claimRequest(userId: string, decidedBy: string): Promise<string> {
+  const claimedAt = new Date();
+  const claimed = await UserModel.findOneAndUpdate(
+    { id: userId, status: "PENDING_APPROVAL", ...unclaimed(claimedAt) },
+    { $set: { "signup.decidingAt": claimedAt.toISOString(), "signup.decidingBy": decidedBy } },
+    { new: true }
+  );
+  if (!claimed) {
+    const current = await UserModel.findOne({ id: userId }).lean<{ status?: string }>();
+    if (current?.status && current.status !== "PENDING_APPROVAL") throw httpError(`This request was already ${current.status === "ACTIVE" ? "approved" : "rejected"}.`, 409);
+    throw httpError("Someone else is deciding this request right now. Refresh in a moment.", 409);
+  }
+  return claimedAt.toISOString();
+}
+
+async function releaseClaim(userId: string, claimedAt: string): Promise<void> {
+  await UserModel.updateOne({ id: userId, "signup.decidingAt": claimedAt }, { $unset: { "signup.decidingAt": 1, "signup.decidingBy": 1 } }).catch(() => undefined);
+}
+
 export async function approveSignupService(userId: string, decidedBy: string, options: ApproveOptions = {}): Promise<SignupRequest> {
   const user = await pendingUser(userId);
+  const claimedAt = await claimRequest(userId, decidedBy);
+  try {
+    return await approveClaimed(user, decidedBy, options, claimedAt);
+  } catch (error) {
+    await releaseClaim(userId, claimedAt);
+    throw error;
+  }
+}
+
+async function approveClaimed(user: Awaited<ReturnType<typeof pendingUser>>, decidedBy: string, options: ApproveOptions, claimedAt: string): Promise<SignupRequest> {
+  const userId = user.id as string;
   const s = user.signup!;
 
   // Sign-up details (SD-12 / SD-13): the coordinator may correct the course, program and admission year
@@ -338,7 +376,11 @@ export async function approveSignupService(userId: string, decidedBy: string, op
   }
   if (options.addToCatalog) await addToCatalog(final.course, final.program, final.durationYears ?? 4);
   const studentId = `stu-${s.registrationNumber.toLowerCase()}`;
-  if (await StudentModel.exists({ $or: [{ id: studentId }, { registrationNumber: s.registrationNumber }] })) {
+  const existing = await StudentModel.findOne({ $or: [{ id: studentId }, { registrationNumber: s.registrationNumber }] }, { id: 1, email: 1 }).lean<{ id: string; email: string }>();
+  // A10: a record left by an approval that stopped half-way (same registration number and email) is linked, so
+  // the request never gets stuck; anyone else's record with this number is still a conflict
+  const recovering = Boolean(existing && existing.id === studentId && existing.email === user.email);
+  if (existing && !recovering) {
     throw httpError("A student record with this registration number already exists.", 409);
   }
 
@@ -349,7 +391,7 @@ export async function approveSignupService(userId: string, decidedBy: string, op
     .slice(0, 2)
     .toUpperCase();
 
-  await StudentModel.create({
+  if (!recovering) await StudentModel.create({
     id: studentId,
     registrationNumber: s.registrationNumber,
     name: user.name,
@@ -384,29 +426,46 @@ export async function approveSignupService(userId: string, decidedBy: string, op
     { upsert: true }
   );
 
-  user.set({
-    status: "ACTIVE",
-    studentId,
-    "signup.decidedBy": decidedBy,
-    "signup.decidedAt": new Date().toISOString(),
-    "signup.rejectionReason": undefined,
-    "signup.course": final.course,
-    "signup.program": final.program,
-    "signup.year": final.year,
-    ...(final.admissionYear !== undefined ? { "signup.admissionYear": final.admissionYear, "signup.lateralEntry": Boolean(final.lateralEntry) } : {}),
-    ...(final.durationYears !== undefined ? { "signup.durationYears": final.durationYears } : {}),
-    // SD-12: the coordinator checked the details
-    ...(reviewed ? { "signup.needsReview": [] } : {}),
-  });
-  await user.save();
-  return toRequest(user.toObject());
+  // A10: the decision only lands while this request still holds its claim (conditional update, never read-then-save)
+  const decided = await UserModel.findOneAndUpdate(
+    { id: userId, status: "PENDING_APPROVAL", "signup.decidingAt": claimedAt },
+    {
+      $set: {
+        status: "ACTIVE",
+        studentId,
+        "signup.decidedBy": decidedBy,
+        "signup.decidedAt": new Date().toISOString(),
+        "signup.course": final.course,
+        "signup.program": final.program,
+        "signup.year": final.year,
+        ...(final.admissionYear !== undefined ? { "signup.admissionYear": final.admissionYear, "signup.lateralEntry": Boolean(final.lateralEntry) } : {}),
+        ...(final.durationYears !== undefined ? { "signup.durationYears": final.durationYears } : {}),
+        // SD-12: the coordinator checked the details
+        ...(reviewed ? { "signup.needsReview": [] } : {}),
+      },
+      $unset: { "signup.rejectionReason": 1, "signup.decidingAt": 1, "signup.decidingBy": 1 },
+    },
+    { new: true }
+  );
+  if (!decided) throw httpError("This request changed while it was being approved. Refresh and check it again.", 409);
+  return toRequest(decided.toObject());
 }
 
 export async function rejectSignupService(userId: string, decidedBy: string, reason: string): Promise<SignupRequest> {
-  const user = await pendingUser(userId);
-  user.set({ status: "REJECTED", "signup.decidedBy": decidedBy, "signup.decidedAt": new Date().toISOString(), "signup.rejectionReason": reason });
-  await user.save();
-  return toRequest(user.toObject());
+  await pendingUser(userId);
+  // A10: one conditional update; it can't overwrite an approval that is in progress or already done
+  const now = new Date();
+  const decided = await UserModel.findOneAndUpdate(
+    { id: userId, status: "PENDING_APPROVAL", ...unclaimed(now) },
+    { $set: { status: "REJECTED", "signup.decidedBy": decidedBy, "signup.decidedAt": now.toISOString(), "signup.rejectionReason": reason }, $unset: { "signup.decidingAt": 1, "signup.decidingBy": 1 } },
+    { new: true }
+  );
+  if (!decided) {
+    const current = await UserModel.findOne({ id: userId }).lean<{ status?: string }>();
+    if (current?.status && current.status !== "PENDING_APPROVAL") throw httpError(`This request was already ${current.status === "ACTIVE" ? "approved" : "rejected"}.`, 409);
+    throw httpError("Someone else is deciding this request right now. Refresh in a moment.", 409);
+  }
+  return toRequest(decided.toObject());
 }
 
 /** Test/cleanup helper: removes a signed-up account and anything created for it. */

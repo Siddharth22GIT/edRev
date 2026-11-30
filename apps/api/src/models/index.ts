@@ -413,6 +413,9 @@ const userSchema = new Schema<User>(
       durationYears: { type: Number },
       // default undefined: otherwise every user (staff too) would get an empty `signup` record
       needsReview: { type: [String], default: undefined },
+      // A10: a decision in progress (approve claims the request first; stale claims expire after 2 minutes)
+      decidingAt: { type: String },
+      decidingBy: { type: String },
     },
     preferences: {
       celebrations: { type: Boolean },

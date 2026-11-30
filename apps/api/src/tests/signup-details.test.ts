@@ -29,7 +29,7 @@ process.env.OTP_CHECK_RATE_LIMIT = "1000";
 
 const PASSWORD = "Campus2026";
 const person = (n: number) => ({ name: `Detail Student ${String.fromCharCode(64 + n)}`, email: `test.sd.${n}@lpu.in`, registrationNumber: `TESTSD${String(n).padStart(4, "0")}` });
-const EMAILS = Array.from({ length: 14 }, (_, i) => person(i + 1).email);
+const EMAILS = Array.from({ length: 17 }, (_, i) => person(i + 1).email);
 
 describe("Sign-up details: rules (pure)", () => {
   it("academic year starts on 1 July", () => {
@@ -107,6 +107,7 @@ describe("Sign-up details: API", () => {
     academicYear = await currentAcademicYear();
     if (isDbConnected()) {
       for (const email of EMAILS) await deleteSignupAccount(email);
+      await StudentModel.deleteMany({ email: { $in: EMAILS } }); // A10 tests create records before approving
       const s = await SettingsModel.findOne({ id: "default" }).lean<SettingsSummary>();
       hadCatalog = Boolean(s?.signupCatalog);
       savedCatalog = s?.signupCatalog;
@@ -117,6 +118,7 @@ describe("Sign-up details: API", () => {
   after(async () => {
     if (isDbConnected()) {
       for (const email of EMAILS) await deleteSignupAccount(email);
+      await StudentModel.deleteMany({ email: { $in: EMAILS } }); // A10 tests create records before approving
       if (hadCatalog) await SettingsModel.updateOne({ id: "default" }, { $set: { signupCatalog: savedCatalog } });
       else await SettingsModel.updateOne({ id: "default" }, { $unset: { signupCatalog: "" } });
     }
@@ -242,6 +244,58 @@ describe("Sign-up details: API", () => {
     assert.strictEqual(await refreshYearsOfStudyService(new Date(), [studentId]), 1);
     assert.strictEqual((await StudentModel.findOne({ id: studentId }).lean<{ year: number }>())?.year, 3);
     assert.strictEqual(await refreshYearsOfStudyService(new Date(), [studentId]), 0, "idempotent");
+  });
+
+  // A10 (R-06): decisions claim the request first (docs/modules/signup-details.md §A10)
+  it("approve and reject at the same moment: exactly one wins and the records agree (A10)", async (t) => {
+    if (!isDbConnected()) return t.skip("demo data mode");
+    assert.strictEqual((await signup(form(15))).status, 202);
+    await verify(15);
+    const { userId } = await requestOf(15);
+    const [a, r] = await Promise.all([
+      call("POST", `/signup-requests/${userId}/approve`, { as: "admin" }),
+      call("POST", `/signup-requests/${userId}/reject`, { as: "coordinator", body: { reason: "Registration number not found" } }),
+    ]);
+    assert.deepStrictEqual([a.status, r.status].sort(), [200, 409]);
+    const user = await UserModel.findOne({ email: person(15).email }).lean<User & { signup?: { decidingAt?: string } }>();
+    const student = await StudentModel.exists({ id: `stu-${person(15).registrationNumber.toLowerCase()}` });
+    if (a.status === 200) {
+      assert.strictEqual(user?.status, "ACTIVE");
+      assert.ok(student, "an approved request has its student record");
+    } else {
+      assert.strictEqual(user?.status, "REJECTED");
+      assert.ok(!student, "a rejected request never has a student record");
+    }
+    assert.strictEqual(user?.signup?.decidingAt, undefined, "the claim is released");
+  });
+
+  it("a request stuck half-way (student record created, account still pending) can be approved again (A10)", async (t) => {
+    if (!isDbConnected()) return t.skip("demo data mode");
+    assert.strictEqual((await signup(form(16))).status, 202);
+    await verify(16);
+    const p = person(16);
+    // What an approval that stopped half-way leaves behind
+    await StudentModel.create({ id: `stu-${p.registrationNumber.toLowerCase()}`, registrationNumber: p.registrationNumber, name: p.name, email: p.email, avatarInitials: "DS", program: "Computer Science and Engineering", course: "B.Tech", year: 2, tier: "TIER_1", status: "ACTIVE", skills: [], trainingProgress: 0, progress: 0, cgpa: 0, joinedAt: "2026-11-30", projectsCompleted: 0, earnings: 0, mentor: "Unassigned" });
+    const { userId } = await requestOf(16);
+    const res = await call("POST", `/signup-requests/${userId}/approve`, { as: "admin" });
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual((await UserModel.findOne({ email: p.email }).lean<User>())?.status, "ACTIVE");
+    assert.strictEqual(await StudentModel.countDocuments({ registrationNumber: p.registrationNumber }), 1, "linked, not duplicated");
+  });
+
+  it("someone else's student record with the same registration number is still a conflict, and the claim is released (A10)", async (t) => {
+    if (!isDbConnected()) return t.skip("demo data mode");
+    assert.strictEqual((await signup(form(17))).status, 202);
+    await verify(17);
+    const p = person(17);
+    await StudentModel.create({ id: `stu-${p.registrationNumber.toLowerCase()}`, registrationNumber: p.registrationNumber, name: "Someone Else", email: "someone.else@lpu.in", avatarInitials: "SE", program: "X", course: "B.Tech", year: 2, tier: "TIER_1", status: "ACTIVE", skills: [], trainingProgress: 0, progress: 0, cgpa: 0, joinedAt: "2026-11-30", projectsCompleted: 0, earnings: 0, mentor: "Unassigned" });
+    const { userId } = await requestOf(17);
+    assert.strictEqual((await call("POST", `/signup-requests/${userId}/approve`, { as: "admin" })).status, 409);
+    const after = await UserModel.findOne({ email: p.email }).lean<User & { signup?: { decidingAt?: string } }>();
+    assert.strictEqual(after?.status, "PENDING_APPROVAL");
+    assert.strictEqual(after?.signup?.decidingAt, undefined, "claim released, so a reject still works");
+    assert.strictEqual((await call("POST", `/signup-requests/${userId}/reject`, { as: "coordinator", body: { reason: "Duplicate registration number" } })).status, 200);
+    await StudentModel.deleteOne({ id: `stu-${p.registrationNumber.toLowerCase()}`, email: "someone.else@lpu.in" });
   });
 
   it("is unavailable in demo data mode as before (SD-16)", async (t) => {
