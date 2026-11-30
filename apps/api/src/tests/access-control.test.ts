@@ -24,6 +24,13 @@ const TEST_BID: Bid = {
   createdAt: new Date().toISOString(),
 };
 
+// C8: bids belong to a real opportunity (GET /opportunities/:id/bids is a 404 for a missing one)
+const TEST_OPP = {
+  id: TEST_OPP_ID, title: "ACL test opportunity", project: "ACL test opportunity", description: "Access control test", client: "Test Co", company: "Test Co",
+  category: "Testing", skills: ["Testing"], budget: 1000, currency: "INR", deadline: "2099-12-31", status: "OPEN" as const, requiredTier: "TIER_1" as const,
+  estimatedHours: 5, numberOfBids: 1, slaDeadline: "2099-12-31T00:00:00.000Z", matchScore: 0, deliverables: ["Test"], updatedAt: new Date().toISOString(),
+};
+
 describe("Access Control Suite (all modules)", () => {
   let server: Server;
   let baseUrl = "";
@@ -38,10 +45,13 @@ describe("Access Control Suite (all modules)", () => {
 
     if (isDbConnected()) {
       await BidModel.deleteMany({ opportunityId: TEST_OPP_ID });
+      await OpportunityModel.deleteMany({ id: TEST_OPP_ID });
+      await OpportunityModel.create(TEST_OPP);
       await BidModel.create(TEST_BID);
       hourLogSnapshot = await HourLogModel.findOne({ studentId: "stu-202" }).lean<HourLog>();
     } else {
       mockBids.push({ ...TEST_BID });
+      mockOpportunities.push({ ...TEST_OPP });
       const log = mockHourLogs.find((l) => l.studentId === "stu-202");
       hourLogSnapshot = log ? { ...log } : null;
     }
@@ -50,7 +60,7 @@ describe("Access Control Suite (all modules)", () => {
   after(async () => {
     if (isDbConnected()) {
       await BidModel.deleteMany({ opportunityId: TEST_OPP_ID });
-      await OpportunityModel.deleteMany({ id: { $in: createdOpportunityIds } });
+      await OpportunityModel.deleteMany({ id: { $in: [...createdOpportunityIds, TEST_OPP_ID] } });
       await ProposalModel.deleteMany({ id: { $in: createdProposalIds } });
       if (hourLogSnapshot) {
         const { _id, __v, createdAt, updatedAt, ...fields } = hourLogSnapshot as any;
@@ -59,7 +69,7 @@ describe("Access Control Suite (all modules)", () => {
     } else {
       const bidIndex = mockBids.findIndex((b) => b.id === TEST_BID.id);
       if (bidIndex >= 0) mockBids.splice(bidIndex, 1);
-      for (const id of createdOpportunityIds) {
+      for (const id of [...createdOpportunityIds, TEST_OPP_ID]) {
         const i = mockOpportunities.findIndex((o) => o.id === id);
         if (i >= 0) mockOpportunities.splice(i, 1);
       }

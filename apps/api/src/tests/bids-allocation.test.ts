@@ -55,7 +55,7 @@ const OPPS = [
   opp(OPP.pastClose, { bidsCloseAt: "2020-01-01" }),
   opp(OPP.tier3, { requiredTier: "TIER_3" }),
   opp(OPP.edit),
-  opp(OPP.direct, { deadline: "2020-01-01", slaDeadline: "2020-01-01T00:00:00.000Z" }), // client date already passed
+  opp(OPP.direct), // its client date is moved into the past after the bid (A3: no bids once it has passed)
 ];
 const OPP_IDS = OPPS.map((o) => o.id);
 
@@ -79,6 +79,7 @@ describe("Bids & Allocation Suite (Phase 2)", () => {
   const cleanup = async () => {
     await deleteConversationsBySubjectPrefix(`Bid update: ${PREFIX}`);
     await deleteConversationsBySubjectPrefix(`Allocation update: ${PREFIX}`);
+    await deleteConversationsBySubjectPrefix(`You've got the work: ${PREFIX}`);
     // A confirmed delivery may create a tier suggestion for a test student
     for (const id of STUDENT_IDS) await deleteTierSuggestionsForStudent(id);
     // Phase 4: allocation and reassignment add entries to the project timeline
@@ -242,6 +243,8 @@ describe("Bids & Allocation Suite (Phase 2)", () => {
       assert.ok(inbox.json.data.some((item: any) => item.conversation.subject === `Bid update: ${PREFIX} ${OPP.race}`));
       const winnerInbox = await asStudent(winner, "GET", "/messages");
       assert.ok(!winnerInbox.json.data.some((item: any) => item.conversation.subject?.startsWith(`Bid update: ${PREFIX} ${OPP.race}`)), "the winner isn't told they lost");
+      // C2: the winner is told straight away (the 24-hour kick-off clock is already running)
+      assert.ok(winnerInbox.json.data.some((item: any) => item.conversation.subject === `You've got the work: ${PREFIX} ${OPP.race}`), "the winner is told they got it");
     });
 
     it("E1 / ALLOC-02: allocating already-allocated work is refused (no silent overwrite)", async () => {
@@ -255,6 +258,10 @@ describe("Bids & Allocation Suite (Phase 2)", () => {
 
     it("E7 / ALLOC-05: the delivery deadline is never in the past; a past date chosen by staff is refused", async () => {
       assert.strictEqual((await asStudent(S3, "POST", `/opportunities/${OPP.direct}/bids`, bidBody())).status, 201);
+      // The client's date passes after the bid was placed
+      const pastDates = { deadline: "2020-01-01", slaDeadline: "2020-01-01T00:00:00.000Z" };
+      if (isDbConnected()) await OpportunityModel.updateOne({ id: OPP.direct }, { $set: pastDates });
+      else Object.assign(mockOpportunities.find((o) => o.id === OPP.direct)!, pastDates);
       const past = await call("POST", `/opportunities/${OPP.direct}/allocate`, { as: "analyst", body: { studentId: S3, slaDeadline: "2020-05-05" } });
       assert.strictEqual(past.status, 400);
     });
@@ -291,6 +298,8 @@ describe("Bids & Allocation Suite (Phase 2)", () => {
       assert.strictEqual((await getOpp(OPP.race)).allocatedStudentId, to);
       const inbox = await asStudent(from, "GET", "/messages");
       assert.ok(inbox.json.data.some((item: any) => item.conversation.subject === `Allocation update: ${PREFIX} ${OPP.race}`), "previous student is told");
+      const toInbox = await asStudent(to, "GET", "/messages");
+      assert.ok(toInbox.json.data.some((item: any) => item.conversation.subject === `You've got the work: ${PREFIX} ${OPP.race}`), "C2: the new student is told");
     });
 
     it("E1b: delivered work can't be reassigned, and the allocated student can't withdraw", async () => {

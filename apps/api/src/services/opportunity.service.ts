@@ -230,8 +230,12 @@ async function findBid(opportunityId: string, studentId: string): Promise<Bid | 
 export async function biddingClosedReason(opp: Opportunity, now = new Date()): Promise<string | null> {
   if (opp.status === "ALLOCATED") return "This opportunity has already been allocated to a student.";
   if (!OPEN_FOR_BIDS.includes(opp.status)) return "Bidding is closed for this opportunity.";
-  const closesAt = deadlineInstant(opp.bidsCloseAt, await getInstitutionTimeZone());
+  const tz = await getInstitutionTimeZone();
+  const closesAt = deadlineInstant(opp.bidsCloseAt, tz);
   if (closesAt && now.getTime() > closesAt.getTime()) return `Bidding closed on ${closesAt.toISOString().slice(0, 10)}.`;
+  // A3: work whose client deadline has passed can't be bid on any more
+  const due = deadlineInstant(opp.deadline, tz);
+  if (due && now.getTime() > due.getTime()) return "The client's deadline for this work has passed, so it no longer takes bids.";
   return null;
 }
 
@@ -540,6 +544,8 @@ export async function allocateOpportunityService(opportunityId: string, studentI
   }
 
   await recordSlaEvent({ opportunityId, studentId, type: "ALLOCATED", by: actor.name, note: direct ? `Direct assignment: ${options.reason!.trim()}` : undefined });
+  // C2: the student who got the work hears about it straight away (the 24-hour kick-off clock is already running)
+  await notifyStudents(actor, [studentId], `You've got the work: ${opp.title}`, allocatedMessage(opp.title, deadline));
   await notifyStudents(
     actor,
     rejected,
@@ -603,6 +609,7 @@ export async function reassignAllocationService(opportunityId: string, toStudent
   }
 
   await recordSlaEvent({ opportunityId, studentId: toStudentId, type: "REASSIGNED", by: actor.name, note: `From ${fromStudentId}: ${reason.trim()}` });
+  await notifyStudents(actor, [toStudentId], `You've got the work: ${opp.title}`, allocatedMessage(opp.title, deadline));
   await notifyStudents(
     actor,
     [fromStudentId],
@@ -610,6 +617,82 @@ export async function reassignAllocationService(opportunityId: string, toStudent
     `The work "${opp.title}" has been moved to another student by ${actor.name}. If you have questions, reply to this message.`
   );
   return saved;
+}
+
+/** C2: the message a student gets when work is allocated or reassigned to them. */
+function allocatedMessage(title: string, deadline: Date): string {
+  return `The work "${title}" is now yours. Please kick it off within 24 hours from the project page. Delivery is due by ${deadline.toISOString().slice(0, 10)}. Reply here if anything is unclear.`;
+}
+
+/** C1: fields staff may change while an opportunity still takes bids. */
+export type OpportunityChanges = Partial<Pick<Opportunity, "title" | "project" | "description" | "client" | "company" | "category" | "skills" | "budget" | "deadline" | "bidsCloseAt" | "requiredTier" | "deliverables" | "estimatedHours">>;
+
+/**
+ * C1 (R-07): edits an opportunity while it is OPEN or UNDER_REVIEW, in one conditional update (an allocation that
+ * happens at the same moment wins, and the edit gets 409). Bidders are told when the deadline, budget or tier change.
+ */
+export async function updateOpportunityService(id: string, changes: OpportunityChanges, actor: Actor): Promise<Opportunity> {
+  const opp = await findOpportunity(id);
+  if (!opp) throw httpError("Opportunity not found.", 404);
+  if (!OPEN_FOR_BIDS.includes(opp.status)) throw httpError("Only an opportunity that still takes bids can be edited.", 409);
+  const set = { ...changes, updatedAt: new Date().toISOString() };
+  if (changes.title && !changes.project) set.project = changes.title;
+  if (changes.company && !changes.client) set.client = changes.company;
+
+  let saved: Opportunity;
+  if (isDbConnected()) {
+    const updated = await OpportunityModel.findOneAndUpdate({ id, status: { $in: OPEN_FOR_BIDS } }, { $set: set }, { new: true }).lean();
+    if (!updated) throw httpError("This opportunity changed in the meantime (it may have been allocated). Refresh and try again.", 409);
+    saved = stripMongoFields<Opportunity>(updated);
+  } else {
+    const mockOpp = mockGetOpportunity(id)!;
+    Object.assign(mockOpp, set);
+    saved = mockOpp;
+  }
+
+  const important = (["deadline", "budget", "requiredTier", "bidsCloseAt"] as const).filter((k) => k in changes && String(changes[k]) !== String(opp[k]));
+  if (important.length) {
+    const bidders = (await getBidsForOpportunityService(id)).filter((b) => ACTIVE_BIDS.includes(b.status)).map((b) => b.studentId);
+    const labels: Record<string, string> = { deadline: "deadline", budget: "budget", requiredTier: "required tier", bidsCloseAt: "bidding close time" };
+    await notifyStudents(actor, bidders, `Opportunity updated: ${saved.title}`, `Staff changed the ${important.map((k) => labels[k]).join(", ")} of "${saved.title}". Your bid is still in; check the opportunity page and edit your bid if you need to.`);
+  }
+  return tidyNames(saved);
+}
+
+/**
+ * C1 (R-07): closes an opportunity that still takes bids (the client withdrew, a duplicate, …). A reason is required.
+ * Live bids become REJECTED and those students are told why.
+ */
+export async function closeOpportunityService(id: string, reason: string, actor: Actor): Promise<Opportunity> {
+  const opp = await findOpportunity(id);
+  if (!opp) throw httpError("Opportunity not found.", 404);
+  const now = new Date().toISOString();
+  let saved: Opportunity;
+  let bidders: string[];
+  if (isDbConnected()) {
+    const updated = await OpportunityModel.findOneAndUpdate(
+      { id, status: { $in: OPEN_FOR_BIDS } },
+      { $set: { status: "CLOSED", closedReason: reason, closedBy: actor.name, closedAt: now, updatedAt: now } },
+      { new: true }
+    ).lean();
+    if (!updated) throw httpError(opp.status === "ALLOCATED" ? "This opportunity is allocated. Cancel the allocation from the project page instead." : "This opportunity is already closed.", 409);
+    saved = stripMongoFields<Opportunity>(updated);
+    const live = await BidModel.find({ opportunityId: id, status: { $in: ACTIVE_BIDS } }, { studentId: 1 }).lean<{ studentId: string }[]>();
+    bidders = live.map((b) => b.studentId);
+    if (bidders.length) await BidModel.updateMany({ opportunityId: id, status: { $in: ACTIVE_BIDS } }, { $set: { status: "REJECTED" } });
+  } else {
+    const mockOpp = mockGetOpportunity(id)!;
+    if (!OPEN_FOR_BIDS.includes(mockOpp.status)) throw httpError(mockOpp.status === "ALLOCATED" ? "This opportunity is allocated. Cancel the allocation from the project page instead." : "This opportunity is already closed.", 409);
+    Object.assign(mockOpp, { status: "CLOSED", closedReason: reason, closedBy: actor.name, closedAt: now, updatedAt: now });
+    saved = mockOpp;
+    bidders = [];
+    for (const b of mockBids.filter((x) => x.opportunityId === id && ACTIVE_BIDS.includes(x.status))) {
+      b.status = "REJECTED";
+      bidders.push(b.studentId);
+    }
+  }
+  await notifyStudents(actor, bidders, `Opportunity closed: ${opp.title}`, `"${opp.title}" was closed by staff before anyone was allocated, so your bid is closed too. Reason: ${reason}`);
+  return tidyNames(saved);
 }
 
 /** Best effort: the timeline never blocks an allocation. */

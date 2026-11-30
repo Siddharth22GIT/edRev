@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import { presentAllocation, slaViewOf } from "../services/sla.service.js";
 import {
   allocateOpportunityService,
+  closeOpportunityService,
   createOpportunityService,
   getAllocationForOpportunityService,
   getBidProposalDocumentService,
@@ -11,10 +12,15 @@ import {
   reassignAllocationService,
   submitBidService,
   updateMyBidService,
+  updateOpportunityService,
+  type OpportunityChanges,
   withdrawMyBidService,
   type BidChanges,
 } from "../services/opportunity.service.js";
-import { can } from "@edurev/types";
+import { can, type Opportunity, type Tier, type User } from "@edurev/types";
+
+const TIERS: Tier[] = ["TIER_1", "TIER_2", "TIER_3", "TIER_4"];
+import { dateInTimeZone, deadlineInstant, getInstitutionTimeZone } from "../utils/time.js";
 import { ownStudentId } from "../middleware/auth.middleware.js";
 import { proposalPdfProblem } from "../utils/uploads.js";
 
@@ -24,10 +30,21 @@ const errorResponse = (res: Response, message: string, status = 400) =>
 const getParam = (param: string | string[] | undefined): string =>
   Array.isArray(param) ? param[0] : param || "";
 
-export async function getOpportunitiesHandler(_req: Request, res: Response): Promise<void> {
+/**
+ * A8 (R-15): who got a piece of work is staff information. A student sees `allocatedStudentId` only on work
+ * allocated to them; everyone else's allocation is hidden (the status still shows ALLOCATED).
+ */
+function forViewer(opp: Opportunity, user: Pick<User, "role" | "studentId"> | undefined): Opportunity {
+  if (!opp.allocatedStudentId || can(user?.role, "BID_REVIEW") || can(user?.role, "OPPORTUNITY_ALLOCATE")) return opp;
+  if (opp.allocatedStudentId === ownStudentId(user as never)) return opp;
+  const { allocatedStudentId: _hidden, ...rest } = opp;
+  return rest as Opportunity;
+}
+
+export async function getOpportunitiesHandler(req: Request, res: Response): Promise<void> {
   try {
     const opps = await getOpportunitiesService();
-    res.json({ data: opps });
+    res.json({ data: opps.map((o) => forViewer(o, req.user)) });
   } catch (err: any) {
     errorResponse(res, err.message || "Failed to fetch opportunities.", 500);
   }
@@ -41,7 +58,7 @@ export async function getOpportunityByIdHandler(req: Request, res: Response): Pr
       errorResponse(res, "Opportunity not found.", 404);
       return;
     }
-    res.json({ data: opp });
+    res.json({ data: forViewer(opp, req.user) });
   } catch (err: any) {
     errorResponse(res, err.message || "Error fetching opportunity.", 500);
   }
@@ -50,12 +67,118 @@ export async function getOpportunityByIdHandler(req: Request, res: Response): Pr
 export async function getBidsForOpportunityHandler(req: Request, res: Response): Promise<void> {
   try {
     const id = getParam(req.params.id);
+    // C8: bids of an opportunity that doesn't exist are a 404, not an empty list
+    if (!(await getOpportunityByIdService(id))) {
+      errorResponse(res, "Opportunity not found.", 404);
+      return;
+    }
     const bids = await getBidsForOpportunityService(id);
     // Reviewers see every bid; a student only sees their own bid on the opportunity
     const visible = can(req.user?.role, "BID_REVIEW") ? bids : bids.filter((b) => b.studentId === ownStudentId(req.user));
     res.json({ data: visible });
   } catch (err: any) {
     errorResponse(res, err.message || "Failed to fetch bids.", 500);
+  }
+}
+
+const MAX_BUDGET = 10_000_000;
+const isText = (v: unknown, max: number) => typeof v === "string" && v.trim().length > 0 && v.trim().length <= max;
+const textList = (v: unknown): string[] | null => {
+  const list = Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : null;
+  if (!list || !list.every((x) => typeof x === "string")) return null;
+  return list.map((x: string) => x.trim()).filter(Boolean);
+};
+
+/**
+ * A3 + C1: checks the fields of a new or edited opportunity. `current` is the stored opportunity for an edit
+ * (so a new bidsCloseAt is compared with the current deadline), null for a new one. Returns the cleaned changes.
+ */
+async function opportunityChanges(body: Record<string, unknown>, current: Opportunity | null): Promise<{ changes: OpportunityChanges } | { error: string }> {
+  const changes: OpportunityChanges = {};
+  const tz = await getInstitutionTimeZone();
+  const today = dateInTimeZone(new Date(), tz);
+  for (const key of ["title", "project", "description", "client", "company", "category"] as const) {
+    const value = body[key];
+    if (value === undefined || value === null || value === "") continue;
+    const max = key === "description" ? 2000 : 120;
+    if (!isText(value, max)) return { error: `${key} must be text of 1 to ${max} characters.` };
+    changes[key] = (value as string).trim();
+  }
+  if (body.budget !== undefined && body.budget !== null && body.budget !== "") {
+    const budget = Number(body.budget);
+    if (!Number.isFinite(budget) || budget <= 0 || budget > MAX_BUDGET) return { error: `The budget must be a number above 0 and at most ${MAX_BUDGET.toLocaleString("en-IN")}.` };
+    changes.budget = Math.round(budget);
+  }
+  if (body.deadline !== undefined && body.deadline !== null && body.deadline !== "") {
+    const due = typeof body.deadline === "string" ? deadlineInstant(body.deadline, tz) : null;
+    if (!due) return { error: "The deadline must be a date like 2026-12-31." };
+    if (due.getTime() < Date.now() || dateInTimeZone(due, tz) < today) return { error: "The deadline can't be in the past." };
+    changes.deadline = body.deadline as string;
+  }
+  if (body.bidsCloseAt !== undefined && body.bidsCloseAt !== null && body.bidsCloseAt !== "") {
+    const closes = typeof body.bidsCloseAt === "string" ? deadlineInstant(body.bidsCloseAt, tz) : null;
+    if (!closes) return { error: "bidsCloseAt must be a valid date." };
+    if (closes.getTime() < Date.now()) return { error: "Bidding can't close in the past." };
+    const due = deadlineInstant(changes.deadline ?? current?.deadline, tz);
+    if (due && closes.getTime() > due.getTime()) return { error: "Bidding must close on or before the client's deadline." };
+    changes.bidsCloseAt = body.bidsCloseAt as string;
+  }
+  if (body.requiredTier !== undefined && body.requiredTier !== null && body.requiredTier !== "") {
+    if (!TIERS.includes(body.requiredTier as Tier)) return { error: `requiredTier must be one of ${TIERS.join(", ")}.` };
+    changes.requiredTier = body.requiredTier as Tier;
+  }
+  for (const key of ["skills", "deliverables"] as const) {
+    if (body[key] === undefined) continue;
+    const list = textList(body[key]);
+    if (!list || list.length === 0 || list.length > 20 || list.some((x) => x.length > 80)) return { error: `${key} must be 1 to 20 items of at most 80 characters.` };
+    changes[key] = list;
+  }
+  // Editing (C1) may also change the planned hours; creating keeps today's behaviour for estimatedHours
+  if (current && body.estimatedHours !== undefined && body.estimatedHours !== null && body.estimatedHours !== "") {
+    const hours = Number(body.estimatedHours);
+    if (!Number.isInteger(hours) || hours < 1 || hours > 500) return { error: "estimatedHours must be a whole number from 1 to 500." };
+    changes.estimatedHours = hours;
+  }
+  return { changes };
+}
+
+/** C1: PATCH /opportunities/:id: edit an opportunity that still takes bids (OPPORTUNITY_CREATE). */
+export async function updateOpportunityHandler(req: Request, res: Response): Promise<void> {
+  const id = getParam(req.params.id);
+  const current = await getOpportunityByIdService(id);
+  if (!current) {
+    errorResponse(res, "Opportunity not found.", 404);
+    return;
+  }
+  const checked = await opportunityChanges(req.body ?? {}, current);
+  if ("error" in checked) {
+    errorResponse(res, checked.error);
+    return;
+  }
+  if (Object.keys(checked.changes).length === 0) {
+    errorResponse(res, "Nothing to change.");
+    return;
+  }
+  try {
+    const data = await updateOpportunityService(id, checked.changes, req.user!);
+    res.json({ data, message: "Opportunity updated." });
+  } catch (err: any) {
+    errorResponse(res, err.message || "Couldn't update the opportunity.", err.statusCode || 400);
+  }
+}
+
+/** C1: POST /opportunities/:id/close { reason }: close before allocation; bidders are told (OPPORTUNITY_CREATE). */
+export async function closeOpportunityHandler(req: Request, res: Response): Promise<void> {
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  if (reason.length < 5 || reason.length > 300) {
+    errorResponse(res, "Give a reason of 5 to 300 characters. Bidders will see it.");
+    return;
+  }
+  try {
+    const data = await closeOpportunityService(getParam(req.params.id), reason, req.user!);
+    res.json({ data, message: "Opportunity closed. Bidders have been told." });
+  } catch (err: any) {
+    errorResponse(res, err.message || "Couldn't close the opportunity.", err.statusCode || 400);
   }
 }
 
@@ -118,13 +241,11 @@ export async function createOpportunityHandler(req: Request, res: Response): Pro
       errorResponse(res, "Opportunity project name/title is required.");
       return;
     }
-    // E2: optional moment bidding closes (a date or date-time in the future)
-    if (bidsCloseAt !== undefined && bidsCloseAt !== null && bidsCloseAt !== "") {
-      const closes = new Date(bidsCloseAt);
-      if (typeof bidsCloseAt !== "string" || Number.isNaN(closes.getTime())) {
-        errorResponse(res, "bidsCloseAt must be a valid date.");
-        return;
-      }
+    // A3 (R-08): the same checks as an edit (title, budget, deadline in the future, bids close before it, tier)
+    const checked = await opportunityChanges(req.body ?? {}, null);
+    if ("error" in checked) {
+      errorResponse(res, checked.error);
+      return;
     }
     const data = await createOpportunityService({
       title: title || project,

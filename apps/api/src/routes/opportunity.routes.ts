@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   allocateOpportunityHandler,
+  closeOpportunityHandler,
   createOpportunityHandler,
   getAllocationForOpportunityHandler,
   getBidProposalDocumentHandler,
@@ -10,6 +11,7 @@ import {
   reassignAllocationHandler,
   submitBidHandler,
   updateMyBidHandler,
+  updateOpportunityHandler,
   withdrawMyBidHandler,
 } from "../controllers/opportunity.controller.js";
 import { confirmDeliveryHandler } from "../controllers/delivery.controller.js";
@@ -39,6 +41,9 @@ const router = Router();
 
 router.get("/", authenticate, getOpportunitiesHandler);
 router.post("/", authenticate, requirePermission("OPPORTUNITY_CREATE"), createOpportunityHandler);
+// C1: edit or close before allocation
+router.patch("/:id", authenticate, requirePermission("OPPORTUNITY_CREATE"), updateOpportunityHandler);
+router.post("/:id/close", authenticate, requirePermission("OPPORTUNITY_CREATE"), closeOpportunityHandler);
 router.get("/:id", authenticate, getOpportunityByIdHandler);
 // Staff see every bid; students only their own (scoped in the handlers)
 router.get("/:id/bids", authenticate, getBidsForOpportunityHandler);

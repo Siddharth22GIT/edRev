@@ -137,7 +137,9 @@ describe("Resubmitting and reopening (A6, C6)", () => {
   it("reopening a verified earning takes it out of the student's verified total", async (t) => {
     if (!isDbConnected()) return t.skip("totals are checked against MongoDB");
     const { StudentModel } = await import("../models/index.js");
-    const before = (await StudentModel.findOne({ id: "stu-202" }).lean<{ earnings: number }>())!.earnings;
+    // The ledger is the truth (the stored total may be stale from before C6); start from the ledger sum
+    const [row] = await EarningsEntryModel.aggregate<{ total: number }>([{ $match: { studentId: "stu-202", verificationStatus: "VERIFIED" } }, { $group: { _id: null, total: { $sum: "$convertedAmount" } } }]);
+    const before = row?.total ?? 0;
     const created = await send({ originalAmount: 24, originalCurrency: "INR" });
     await call("PATCH", `/earnings/${created.json.data.id}/verify`, { as: "faculty", body: { status: "VERIFIED" } });
     const after1 = (await StudentModel.findOne({ id: "stu-202" }).lean<{ earnings: number }>())!.earnings;

@@ -84,6 +84,10 @@ const opportunitySchema = new Schema<Opportunity>(
     currency: { type: String, required: true },
     deadline: { type: String, required: true },
     status: { type: String, enum: ["OPEN", "UNDER_REVIEW", "ALLOCATED", "CLOSED"], required: true },
+    // C1: closed by staff before allocation
+    closedReason: { type: String },
+    closedBy: { type: String },
+    closedAt: { type: String },
     requiredTier: { type: String, enum: ["TIER_1", "TIER_2", "TIER_3", "TIER_4"], required: true },
     estimatedHours: { type: Number, required: true },
     numberOfBids: { type: Number, default: 0 },
