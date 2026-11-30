@@ -181,6 +181,8 @@ cp .env.example .env   # defaults work for local development
 npm run dev            # web → http://localhost:3000 · API → http://localhost:4000
 ```
 
+> See [`.env.example`](.env.example) for optional settings such as `REQUIRE_DB`, `ALLOW_DEMO_MODE`, rate limits, and SMTP email verification.
+
 ### Demo accounts
 
 Password for all accounts: `Password123!`
