@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import type { Proposal } from "@edurev/types";
-import { proposals } from "@edurev/mock-data";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/data-table";
@@ -20,7 +19,8 @@ export function ProposalsScreen() {
   const { apiFetch } = useApi();
   const { toast } = useToast();
   const isStudent = user?.role === "STUDENT";
-  const [proposalList, setProposalList] = useState<Proposal[]>(proposals);
+  // A5: real records only; the demo proposals are never mixed in
+  const [proposalList, setProposalList] = useState<Proposal[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -37,15 +37,7 @@ export function ProposalsScreen() {
       const res = await apiFetch("/proposals");
       if (res.ok) {
         const json = await res.json();
-        if (json?.data && Array.isArray(json.data) && json.data.length > 0) {
-          const apiIds = new Set(json.data.map((p: Proposal) => p.id));
-          const combined = [
-            ...json.data,
-            ...proposals.filter((p) => !apiIds.has(p.id)),
-          ];
-          setProposalList(combined);
-          return;
-        }
+        if (Array.isArray(json?.data)) setProposalList(json.data);
       }
     } catch {}
   };

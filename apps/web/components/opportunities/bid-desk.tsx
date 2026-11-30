@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { FileDrop } from "@/components/ui/file-drop";
 import Link from "next/link";
 import { can, type Allocation, type Bid, type Opportunity, type SlaView } from "@edurev/types";
 import { Badge } from "@/components/ui/badge";
@@ -31,7 +32,8 @@ export function BidDesk({ opportunity }: { opportunity: Opportunity }) {
   const [allocation, setAllocation] = useState<(Allocation & { sla?: SlaView }) | null>(null);
   const [message, setMessage] = useState("");
   const [state, setState] = useState<"idle" | "loading" | "success" | "error">("idle");
-  const [amount, setAmount] = useState(String(opportunity.budget));
+  // B7: start empty; the client's budget is shown as a hint (pre-filling it nudged every bid to the maximum)
+  const [amount, setAmount] = useState("");
   const [days, setDays] = useState("7 days");
   const [skills, setSkills] = useState("");
   const [notice, setNotice] = useState("");
@@ -531,21 +533,17 @@ export function BidDesk({ opportunity }: { opportunity: Opportunity }) {
               <IconBriefcase size={20} />
             </span>
             <div>
-              <h2 className="text-lg font-bold text-[#30343B]">Opportunity Bid Desk</h2>
+              <h2 className="text-lg font-bold text-[#30343B]">{role === "STUDENT" ? "Your bid" : "Bids"}</h2>
               <p className="mt-0.5 text-xs text-[#666D7A]">
                 {user ? (
-                  <span>Authenticated Session: <strong className="text-[#30343B]">{user.name}</strong></span>
+                  <span>{role === "STUDENT" ? "One bid per opportunity. You can edit or withdraw it until the work is allocated." : "Compare bids, open proposals and allocate the work to one student."}</span>
                 ) : (
                   <span>Public View Mode. <Link className="font-bold text-[#3978B8] hover:underline" href="/login">Sign in</Link> to bid or allocate.</span>
                 )}
               </p>
             </div>
           </div>
-          {user && (
-            <span className="rounded-full bg-[#FEF6EE] px-3 py-1 text-xs font-bold text-[#C27803] border border-[#F2A65A]/40">
-              Role: {user.role}
-            </span>
-          )}
+
         </div>
 
         {notice && (
@@ -618,21 +616,21 @@ export function BidDesk({ opportunity }: { opportunity: Opportunity }) {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A]" htmlFor="proposedAmount">
-                      Proposed Amount ({opportunity.currency})
+                      Your price ({opportunity.currency})
                     </label>
                     <input
                       id="proposedAmount"
                       className="mt-1.5 w-full rounded-xl border border-[#E6E6E6] bg-white p-2.5 text-sm text-[#30343B] outline-none transition focus:border-[#3978B8] focus:ring-2 focus:ring-[#C2DCF2]"
                       min="1"
                       onChange={(e) => setAmount(e.target.value)}
-                      placeholder="e.g. 18000"
+                      placeholder={`Client budget: ${opportunity.budget.toLocaleString("en-IN")}`}
                       type="number"
                       value={amount}
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A]" htmlFor="estimatedCompletionTime">
-                      Estimated Delivery Time
+                      Time you need
                     </label>
                     <input
                       id="estimatedCompletionTime"
@@ -646,7 +644,7 @@ export function BidDesk({ opportunity }: { opportunity: Opportunity }) {
 
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A]" htmlFor="relevantSkills">
-                    Relevant Skills & Tools
+                    Skills you will use
                   </label>
                   <input
                     id="relevantSkills"
@@ -659,7 +657,7 @@ export function BidDesk({ opportunity }: { opportunity: Opportunity }) {
 
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A]" htmlFor="bidMessage">
-                    Cover Message / Delivery Proposal
+                    Why you are a good fit
                   </label>
                   <textarea
                     id="bidMessage"
@@ -673,63 +671,26 @@ export function BidDesk({ opportunity }: { opportunity: Opportunity }) {
 
                 {/* PDF PROPOSAL UPLOAD */}
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A] mb-1.5">
-                    Proposal Document (PDF)
-                  </label>
-                  {pdfDataUrl ? (
-                    <div className="flex items-center justify-between rounded-xl border border-[#C2DCF2] bg-[#EFF6FC]/80 p-3.5">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#3978B8] text-white font-bold text-xs shadow-sm">
-                          <IconFileText size={20} />
-                        </div>
-                        <div>
-                          <p className="text-sm font-bold text-[#30343B]">{pdfFileName}</p>
-                          <p className="text-xs text-[#666D7A]">{pdfFileSize} · Ready for submission</p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPdfDataUrl(null);
-                          setPdfFileName(null);
-                          setPdfFileSize(null);
-                        }}
-                        className="rounded-lg px-2.5 py-1 text-xs font-bold text-rose-600 hover:bg-rose-100 transition"
-                      >
-                        ✕ Remove
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="rounded-xl border-2 border-dashed border-[#E6E6E6] bg-[#F7F7F6]/60 p-4 transition hover:bg-[#F7F7F6]">
-                      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#FEF6EE] text-[#C27803] font-bold text-sm">
-                            <IconFileText size={20} />
-                          </span>
-                          <div>
-                            <p className="text-xs font-bold text-[#30343B]">
-                              Upload Project Proposal Document (PDF)
-                            </p>
-                            <p className="text-xs text-[#666D7A]">Supports PDF format up to 10MB (detailed scope, timeline, deliverables)</p>
-                          </div>
-                        </div>
-                        <input
-                          id="proposalPdfInput"
-                          type="file"
-                          accept="application/pdf"
-                          className="block w-full sm:w-auto text-xs text-[#666D7A] file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[#3978B8] file:text-white hover:file:bg-[#2F659C] cursor-pointer"
-                          onChange={handlePdfUpload}
-                        />
-                      </div>
-                    </div>
-                  )}
+                  {/* B8: the shared file picker (drag and drop, preview, size check) */}
+                  <FileDrop
+                    hint="Scope, timeline and deliverables · PDF up to 10 MB"
+                    kind="pdf"
+                    label="Proposal (PDF)"
+                    onChange={(file) => {
+                      setPdfError(null);
+                      setPdfDataUrl(file?.dataUrl ?? null);
+                      setPdfFileName(file ? file.name.replace(/\s+\./g, ".").trim().replace(/[/\\?%*:|"<>]/g, "_") : null);
+                      setPdfFileSize(file ? String(file.size) : null);
+                    }}
+                    value={pdfDataUrl ? { dataUrl: pdfDataUrl, name: pdfFileName ?? "proposal.pdf", size: Number(pdfFileSize) || 0 } : null}
+                  />
                   {pdfError && <p className="mt-1.5 text-xs font-semibold text-rose-600">{pdfError}</p>}
                 </div>
 
                 <div className="flex flex-wrap gap-2 pt-2">
                   <Button variant="primary" disabled={state === "loading"} type="submit">
                     <IconSend size={16} />
-                    <span>{state === "loading" ? (editing ? "Saving…" : "Submitting Bid…") : editing ? "Save changes" : "Submit Bid to Opportunity"}</span>
+                    <span>{state === "loading" ? (editing ? "Saving…" : "Sending…") : editing ? "Save changes" : "Send bid"}</span>
                   </Button>
                   {editing && (
                     <Button disabled={state === "loading"} onClick={() => setEditing(false)} type="button" variant="secondary">
@@ -743,7 +704,7 @@ export function BidDesk({ opportunity }: { opportunity: Opportunity }) {
         ) : (
           /* ANALYST / ADMIN BID REVIEW & ALLOCATION BOARD */
           <div className="mt-6 space-y-4">
-            <h3 className="font-bold text-[#30343B] text-base">Submitted Student Bids ({bids.length})</h3>
+            <h3 className="font-bold text-[#30343B] text-base">Bids received ({bids.length})</h3>
             {bids.length ? (
               <div className="divide-y divide-[#E6E6E6] rounded-xl border border-[#E6E6E6] bg-white">
                 {bids.map((b) => (

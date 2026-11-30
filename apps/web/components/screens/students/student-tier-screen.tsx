@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { can, nextTierOf, TIER_INFO, TIER_ORDER, tierCriteria, type DeliveryRecord, type Student, type StudentReadinessSummary, type Tier } from "@edurev/types";
-import { getStudent } from "@edurev/mock-data";
 import { CriteriaList, TierLadder } from "@/components/student/tier-ladder";
 import { TierBadge } from "@/components/ui/tier-badge";
 import { Button } from "@/components/ui/button";
@@ -17,7 +16,8 @@ import { RestrictedProfileNotice } from "./restricted-profile-notice";
 export function StudentTierScreen({ id }: { id: string }) {
   const { user } = useAuth();
   const { apiFetch } = useApi();
-  const [student, setStudent] = useState<Student | null>(() => getStudent(id) || null);
+  const [student, setStudent] = useState<Student | null>(null); // A5: the real record only (no demo first render)
+  const [loaded, setLoaded] = useState(false);
   const [readiness, setReadiness] = useState<StudentReadinessSummary | null>(null);
   const [delivery, setDelivery] = useState<DeliveryRecord | null>(null);
   const [accessDenied, setAccessDenied] = useState(false);
@@ -46,7 +46,7 @@ export function StudentTierScreen({ id }: { id: string }) {
   };
 
   useEffect(() => {
-    loadData();
+    void Promise.resolve(loadData()).finally(() => setLoaded(true));
   }, [id]);
 
   const handleSaveTier = async (e: React.FormEvent) => {
@@ -75,6 +75,7 @@ export function StudentTierScreen({ id }: { id: string }) {
   };
 
   if (accessDenied) return <RestrictedProfileNotice />;
+  if (!student && !loaded) return <div className="space-y-3 p-6"><div className="h-6 w-1/3 animate-pulse rounded bg-[#E6E6E6]" /><div className="h-24 animate-pulse rounded bg-[#F0F0EF]" /></div>;
   if (!student) return <div className="p-6 text-[#666D7A]">Student not found.</div>;
 
   const currentTier = readiness?.student.tier || student.tier;

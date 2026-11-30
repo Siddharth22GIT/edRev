@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { getOpportunity, opportunities as mockOpportunities } from "@edurev/mock-data";
 import { can, type Opportunity, type Tier } from "@edurev/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,198 +14,94 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { BidDesk } from "@/components/opportunities/bid-desk";
 import { EligibilityCard } from "@/components/opportunities/eligibility-card";
+import { OpportunityForm } from "@/components/opportunities/opportunity-form";
 import { ProjectPanel } from "@/components/opportunities/project-panel";
-import { useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useAction } from "@/lib/use-action";
 import { useQuickAction } from "@/lib/quick-actions";
-import { useToast } from "@/lib/toast";
-import { IconBriefcase, IconPlus, IconCheckCircle, IconArrowRight, IconBuilding } from "@/components/ui/icons";
+import { useResource } from "@/lib/use-resource";
+import { IconBriefcase, IconPlus, IconArrowRight, IconBuilding } from "@/components/ui/icons";
 
-type OpportunityFilter = "ALL" | "OPEN" | "UNDER_REVIEW" | "ALLOCATED" | "MY_TIER";
+// Opportunities (docs/modules/bids-and-allocation.md). A5: only real records from the API, with loading, error + Retry
+// and empty states (never demo data mixed in). B7: the facts a student needs before bidding are on the card and page.
+
+type OpportunityFilter = "ALL" | "OPEN" | "UNDER_REVIEW" | "ALLOCATED" | "CLOSED" | "MY_TIER";
 
 const tierRank = (tier: Tier) => Number(tier.split("_")[1]);
+const takesBids = (o: Opportunity) => o.status === "OPEN" || o.status === "UNDER_REVIEW";
+const safeDate = (value?: string) => (value && !Number.isNaN(Date.parse(value)) ? formatDate(value) : "date not set");
+
+/** "Bids close in 3 days" / "Bids close today" / null, from bidsCloseAt or else the client's deadline. */
+function closingLabel(o: Opportunity): { text: string; urgent: boolean } | null {
+  if (!takesBids(o)) return null;
+  const until = o.bidsCloseAt ?? o.deadline;
+  const end = Date.parse(until.length === 10 ? `${until}T23:59:59` : until);
+  if (Number.isNaN(end)) return null;
+  const days = Math.ceil((end - Date.now()) / 86400000);
+  if (days < 0) return { text: "No longer takes bids", urgent: true };
+  const what = o.bidsCloseAt ? "Bids close" : "Client deadline";
+  return { text: days === 0 ? `${what} today` : `${what} in ${days} day${days === 1 ? "" : "s"}`, urgent: days <= 3 };
+}
 
 export function OpportunitiesScreen() {
   const { user } = useAuth();
-  const { apiFetch } = useApi();
-  const { toast } = useToast();
-  const canCreate = can(user?.role, "OPPORTUNITY_CREATE");
-  const [oppList, setOppList] = useState<Opportunity[]>(mockOpportunities);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<OpportunityFilter>("ALL");
-  const [myTier, setMyTier] = useState<Tier | null>(null);
   const isStudent = user?.role === "STUDENT";
+  const canCreate = can(user?.role, "OPPORTUNITY_CREATE");
+  const list = useResource<Opportunity[]>("/opportunities");
+  const me = useResource<{ tier: Tier }[]>(isStudent ? "/students" : null);
+  const myTier = me.data?.[0]?.tier ?? null;
+  const [creating, setCreating] = useState(false);
+  const [filter, setFilter] = useState<OpportunityFilter>("ALL");
 
-  // Form states
-  const [project, setProject] = useState("");
-  const [company, setCompany] = useState("");
-  const [category, setCategory] = useState("Product Design");
-  const [budget, setBudget] = useState("18000");
-  const [deadline, setDeadline] = useState("2026-11-15");
-  // E2: optional last day to bid (empty = open until the work is allocated)
-  const [bidsCloseAt, setBidsCloseAt] = useState("");
-  const [requiredTier, setRequiredTier] = useState<"TIER_1" | "TIER_2" | "TIER_3" | "TIER_4">("TIER_1");
-  const [deliverables, setDeliverables] = useState("Research, UX Flows, Component Library");
-  const [description, setDescription] = useState("");
+  useQuickAction("new-opportunity", () => {
+    if (canCreate) setCreating(true);
+  });
 
-  const loadOpportunities = async () => {
-    try {
-      const res = await apiFetch("/opportunities");
-      if (res.ok) {
-        const json = await res.json();
-        if (json?.data && Array.isArray(json.data) && json.data.length > 0) {
-          const apiIds = new Set(json.data.map((o: Opportunity) => o.id));
-          const combined = [
-            ...json.data,
-            ...mockOpportunities.filter((m) => !apiIds.has(m.id)),
-          ];
-          setOppList(combined);
-          return;
-        }
-      }
-      setOppList(mockOpportunities);
-    } catch {
-      setOppList(mockOpportunities);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadOpportunities();
-    // Students get a "Matches my tier" filter; the API returns only their own record
-    if (isStudent) {
-      apiFetch("/students")
-        .then((res) => (res.ok ? res.json() : null))
-        .then((json) => setMyTier(json?.data?.[0]?.tier ?? null))
-        .catch(() => setMyTier(null));
-    }
-  }, []);
-
+  const all = list.data ?? [];
+  const matches = (o: Opportunity, f: OpportunityFilter) =>
+    f === "ALL" ? true : f === "MY_TIER" ? Boolean(myTier) && takesBids(o) && tierRank(myTier!) >= tierRank(o.requiredTier) : o.status === f;
   const filters: { id: OpportunityFilter; label: string }[] = [
     { id: "ALL", label: "All" },
     { id: "OPEN", label: "Open" },
     { id: "UNDER_REVIEW", label: "Under review" },
     { id: "ALLOCATED", label: "Allocated" },
+    { id: "CLOSED", label: "Closed" },
     ...(isStudent && myTier ? [{ id: "MY_TIER" as const, label: "Matches my tier" }] : []),
   ];
-  const visible = oppList.filter((o) => {
-    if (filter === "ALL") return true;
-    if (filter === "MY_TIER") return Boolean(myTier) && o.status !== "ALLOCATED" && o.status !== "CLOSED" && tierRank(myTier!) >= tierRank(o.requiredTier);
-    return o.status === filter;
-  });
-
-  // "+ New → Add an opportunity" and the command bar open the existing create form
-  useQuickAction("new-opportunity", () => {
-    if (canCreate) setIsModalOpen(true);
-  });
-
-  const handleCreateOpportunity = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!project || !company || !budget) {
-      toast("Please fill in Project title, Company, and Budget.", "error");
-      return;
-    }
-
-    setSubmitting(true);
-    setNotice(null);
-
-    const deliverablesList = deliverables
-      .split(",")
-      .map((d) => d.trim())
-      .filter(Boolean);
-
-    try {
-      const res = await apiFetch("/opportunities", {
-        method: "POST",
-        body: JSON.stringify({
-          title: project,
-          project,
-          company,
-          client: company,
-          category,
-          budget: Number(budget),
-          deadline: deadline || new Date(Date.now() + 14 * 86400000).toISOString().split("T")[0],
-          deliverables: deliverablesList.length > 0 ? deliverablesList : ["Research", "Design", "Delivery"],
-          description: description || `Client deliverable for ${company} involving ${category}.`,
-          requiredTier,
-          ...(bidsCloseAt ? { bidsCloseAt } : {}),
-          skills: [category, "Collaboration"],
-        }),
-      });
-
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.message || "Failed to create opportunity.");
-
-      const created = json.data;
-      setOppList((prev) => [created, ...prev]);
-      setNotice(`Opportunity "${created.project}" successfully published!`);
-      setIsModalOpen(false);
-
-      // Reset form
-      setProject("");
-      setCompany("");
-      setCategory("Product Design");
-      setBudget("18000");
-      setDescription("");
-    } catch (err: any) {
-      toast(err.message || "Could not create opportunity.", "error");
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const visible = all.filter((o) => matches(o, filter));
 
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow="Pipeline Management"
-        title="Institutional Opportunities"
-        description="Curated institutional work orders, client deliverables, and student placement pipeline."
         action={
           canCreate ? (
-            <Button variant="primary" onClick={() => setIsModalOpen(true)}>
+            <Button onClick={() => setCreating(true)}>
               <IconPlus size={16} />
-              <span>Add Opportunity</span>
+              <span>Add an opportunity</span>
             </Button>
           ) : undefined
         }
+        description={isStudent ? "Client work curated by the institution. Bid on work that fits your tier and skills." : "Client work curated by the institution, from publishing to allocation."}
+        eyebrow="Opportunities"
+        title={isStudent ? "Find work" : "Opportunities"}
       />
 
-      {notice && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 flex items-center justify-between">
-          <span className="flex items-center gap-2">
-            <IconCheckCircle size={16} />
-            {notice}
-          </span>
-          <button onClick={() => setNotice(null)} className="text-emerald-600 hover:text-emerald-900 font-bold">✕</button>
-        </div>
-      )}
-
-      {/* Filter chips */}
       <div className="flex flex-wrap gap-2">
-        {filters.map((f) => {
-          const count = f.id === "ALL" ? oppList.length : oppList.filter((o) => (f.id === "MY_TIER" ? false : o.status === f.id)).length;
-          return (
-            <button
-              aria-pressed={filter === f.id}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                filter === f.id ? "bg-[#30343B] text-white" : "bg-white text-[#666D7A] ring-1 ring-[#E6E6E6] hover:text-[#30343B] hover:ring-[#D1D5DB]"
-              }`}
-              key={f.id}
-              onClick={() => setFilter(f.id)}
-              type="button"
-            >
-              {f.label}
-              {f.id !== "MY_TIER" && !loading && <span className="ml-1.5 opacity-60">{count}</span>}
-            </button>
-          );
-        })}
+        {filters.map((f) => (
+          <button
+            aria-pressed={filter === f.id}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${filter === f.id ? "bg-brand-text text-white" : "bg-white text-brand-text-muted ring-1 ring-brand-border hover:text-brand-text"}`}
+            key={f.id}
+            onClick={() => setFilter(f.id)}
+            type="button"
+          >
+            {f.label}
+            {!list.loading && <span className="ml-1.5 opacity-60">{all.filter((o) => matches(o, f.id)).length}</span>}
+          </button>
+        ))}
       </div>
 
-      {loading ? (
+      {list.loading ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }, (_, i) => (
             <Card className="space-y-3 p-5" key={i}>
@@ -216,325 +111,270 @@ export function OpportunitiesScreen() {
             </Card>
           ))}
         </div>
+      ) : list.error ? (
+        <Card className="flex flex-col items-center gap-3 p-8 text-center">
+          <p className="font-bold text-brand-text">Couldn&apos;t load opportunities</p>
+          <p className="text-sm text-brand-text-muted">{list.error}</p>
+          <Button onClick={list.retry} variant="secondary">
+            Try again
+          </Button>
+        </Card>
       ) : visible.length === 0 ? (
         <EmptyState
-          description={filter === "ALL" ? "New opportunities will appear here once published." : "Nothing matches this filter right now."}
+          description={filter === "ALL" ? (canCreate ? "Publish the first one with “Add an opportunity”." : "New client work will appear here when staff publish it.") : "Nothing matches this filter right now."}
           icon={<IconBriefcase size={22} />}
           title={filter === "ALL" ? "No opportunities yet" : "No matches"}
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {visible.map((opportunity) => (
-            <Link
-              className="group flex flex-col rounded-xl border border-[#E6E6E6] bg-white p-5 shadow-card transition hover:-translate-y-0.5 hover:border-[#FBD7B3] hover:shadow-cardHover"
-              href={`/opportunities/${opportunity.id}`}
-              key={opportunity.id}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#FEF6EE] text-[#C27803] ring-1 ring-[#FBD7B3]">
-                  <IconBriefcase size={18} />
-                </span>
-                <StatusBadge status={opportunity.status} />
-              </div>
-              <h3 className="mt-4 font-bold leading-snug text-[#30343B] group-hover:text-[#3978B8]">{opportunity.project}</h3>
-              <p className="mt-1 flex items-center gap-1 text-xs text-[#666D7A]">
-                <IconBuilding size={12} />
-                {opportunity.company} · {opportunity.category}
-              </p>
-              <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-                <TierBadge showName={false} suffix="+" tier={opportunity.requiredTier} />
-                {/* U11: the stored matchScore is a placeholder; the real skill match ("4 of 5 skills") comes with F4 */}
-              </div>
-              <div className="mt-auto flex items-end justify-between border-t border-[#E6E6E6] pt-4 mt-5">
-                <div>
-                  <p className="text-lg font-extrabold text-[#30343B]">{formatCurrency(opportunity.budget)}</p>
-                  <p className="text-[11px] text-[#666D7A]">Due {formatDate(opportunity.deadline)}</p>
+          {visible.map((o) => {
+            const closing = closingLabel(o);
+            return (
+              <Link
+                className="group flex min-w-0 flex-col rounded-xl border border-brand-border bg-white p-5 shadow-card transition hover:-translate-y-0.5 hover:border-[#FBD7B3] hover:shadow-cardHover"
+                href={`/opportunities/${o.id}`}
+                key={o.id}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#FEF6EE] text-brand-orange-dark ring-1 ring-[#FBD7B3]">
+                    <IconBriefcase size={18} />
+                  </span>
+                  <StatusBadge status={o.status} />
                 </div>
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-[#3978B8] group-hover:text-[#C27803]">
-                  {isStudent && opportunity.status !== "ALLOCATED" && opportunity.status !== "CLOSED" ? "Bid" : "View"}
-                  <IconArrowRight size={14} />
-                </span>
-              </div>
-            </Link>
-          ))}
+                <h3 className="mt-4 line-clamp-2 break-words font-bold leading-snug text-brand-text group-hover:text-brand-blue">{o.project}</h3>
+                <p className="mt-1 flex min-w-0 items-center gap-1 text-xs text-brand-text-muted">
+                  <IconBuilding size={12} />
+                  <span className="truncate">
+                    {o.company} · {o.category}
+                  </span>
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-1.5 text-xs">
+                  <TierBadge showName={false} suffix="+" tier={o.requiredTier} />
+                  {o.skills.slice(0, 3).map((s) => (
+                    <span className="rounded-full bg-[#F7F7F6] px-2 py-0.5 text-[11px] font-semibold text-brand-text-muted ring-1 ring-brand-border" key={s}>
+                      {s}
+                    </span>
+                  ))}
+                  {o.skills.length > 3 && <span className="text-[11px] text-brand-text-muted">+{o.skills.length - 3}</span>}
+                </div>
+                <div className="mt-5 flex items-end justify-between border-t border-brand-border pt-4 [margin-top:auto]">
+                  <div className="min-w-0">
+                    <p className="num text-lg font-extrabold text-brand-text">{formatCurrency(o.budget)}</p>
+                    <p className={`text-[11px] ${closing?.urgent ? "font-bold text-rose-700" : "text-brand-text-muted"}`}>{closing?.text ?? `Due ${safeDate(o.deadline)}`}</p>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-brand-blue group-hover:text-brand-orange-dark">
+                    {isStudent && takesBids(o) ? "View and bid" : "View"}
+                    <IconArrowRight size={14} />
+                  </span>
+                </div>
+              </Link>
+            );
+          })}
         </div>
       )}
 
-      {/* CREATE OPPORTUNITY MODAL */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#30343B]/60 p-4 backdrop-blur-sm">
-          <div className="relative max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-[#E6E6E6]">
-            <div className="flex items-center justify-between border-b border-[#E6E6E6] pb-3">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#3978B8]">Client Acquisition & Staging</span>
-                <h2 className="text-lg font-bold text-[#30343B] mt-0.5">Add New Institutional Opportunity</h2>
-              </div>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="rounded-lg p-1.5 text-[#666D7A] hover:bg-[#F7F7F6] hover:text-[#30343B] transition"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateOpportunity} className="mt-5 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A] mb-1" htmlFor="projectTitle">
-                    Project Title *
-                  </label>
-                  <input
-                    id="projectTitle"
-                    required
-                    className="w-full rounded-xl border border-[#E6E6E6] bg-white p-2.5 text-sm text-[#30343B] outline-none transition focus:border-[#3978B8] focus:ring-2 focus:ring-[#C2DCF2]"
-                    placeholder="e.g. Fintech Mobile Dashboard"
-                    value={project}
-                    onChange={(e) => setProject(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A] mb-1" htmlFor="companyName">
-                    Company / Client *
-                  </label>
-                  <input
-                    id="companyName"
-                    required
-                    className="w-full rounded-xl border border-[#E6E6E6] bg-white p-2.5 text-sm text-[#30343B] outline-none transition focus:border-[#3978B8] focus:ring-2 focus:ring-[#C2DCF2]"
-                    placeholder="e.g. Apex FinTech Labs"
-                    value={company}
-                    onChange={(e) => setCompany(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A] mb-1" htmlFor="oppCategory">
-                    Category
-                  </label>
-                  <select
-                    id="oppCategory"
-                    className="w-full rounded-xl border border-[#E6E6E6] bg-white p-2.5 text-sm text-[#30343B] outline-none transition focus:border-[#3978B8] focus:ring-2 focus:ring-[#C2DCF2]"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                  >
-                    <option value="Product Design">Product Design</option>
-                    <option value="Web Development">Web Development</option>
-                    <option value="Mobile App Development">Mobile App Development</option>
-                    <option value="Data & Analytics">Data & Analytics</option>
-                    <option value="Content & Strategy">Content & Strategy</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A] mb-1" htmlFor="oppBudget">
-                    Budget (INR ₹) *
-                  </label>
-                  <input
-                    id="oppBudget"
-                    type="number"
-                    min="1"
-                    required
-                    className="w-full rounded-xl border border-[#E6E6E6] bg-white p-2.5 text-sm text-[#30343B] outline-none transition focus:border-[#3978B8] focus:ring-2 focus:ring-[#C2DCF2]"
-                    placeholder="e.g. 25000"
-                    value={budget}
-                    onChange={(e) => setBudget(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A] mb-1" htmlFor="oppDeadline">
-                    Deadline
-                  </label>
-                  <input
-                    id="oppDeadline"
-                    type="date"
-                    className="w-full rounded-xl border border-[#E6E6E6] bg-white p-2.5 text-sm text-[#30343B] outline-none transition focus:border-[#3978B8] focus:ring-2 focus:ring-[#C2DCF2]"
-                    value={deadline}
-                    onChange={(e) => setDeadline(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A] mb-1" htmlFor="oppTier">
-                    Minimum Required Tier
-                  </label>
-                  <select
-                    id="oppTier"
-                    className="w-full rounded-xl border border-[#E6E6E6] bg-white p-2.5 text-sm text-[#30343B] outline-none transition focus:border-[#3978B8] focus:ring-2 focus:ring-[#C2DCF2]"
-                    value={requiredTier}
-                    onChange={(e) => setRequiredTier(e.target.value as any)}
-                  >
-                    <option value="TIER_1">Tier 1 (Foundation)</option>
-                    <option value="TIER_2">Tier 2 (Intermediate)</option>
-                    <option value="TIER_3">Tier 3 (Advanced)</option>
-                    <option value="TIER_4">Tier 4 (Expert Guild)</option>
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A] mb-1" htmlFor="oppBidsClose">
-                    Bidding closes <span className="font-medium normal-case tracking-normal">(optional, end of that day)</span>
-                  </label>
-                  <input
-                    id="oppBidsClose"
-                    type="date"
-                    className="w-full rounded-xl border border-[#E6E6E6] bg-white p-2.5 text-sm text-[#30343B] outline-none transition focus:border-[#3978B8] focus:ring-2 focus:ring-[#C2DCF2]"
-                    value={bidsCloseAt}
-                    onChange={(e) => setBidsCloseAt(e.target.value)}
-                  />
-                  <p className="mt-1 text-[11px] text-[#666D7A]">Leave empty to accept bids until the work is allocated.</p>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A] mb-1" htmlFor="oppDeliverables">
-                  Expected Deliverables (comma separated)
-                </label>
-                <input
-                  id="oppDeliverables"
-                  className="w-full rounded-xl border border-[#E6E6E6] bg-white p-2.5 text-sm text-[#30343B] outline-none transition focus:border-[#3978B8] focus:ring-2 focus:ring-[#C2DCF2]"
-                  placeholder="e.g. User Research, Wireframes, Interactive Prototype"
-                  value={deliverables}
-                  onChange={(e) => setDeliverables(e.target.value)}
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A] mb-1" htmlFor="oppDesc">
-                  Project Scope & Description
-                </label>
-                <textarea
-                  id="oppDesc"
-                  rows={3}
-                  className="w-full rounded-xl border border-[#E6E6E6] bg-white p-2.5 text-sm text-[#30343B] outline-none transition focus:border-[#3978B8] focus:ring-2 focus:ring-[#C2DCF2]"
-                  placeholder="Describe the opportunity objectives, target outcomes, and milestones..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-3 border-t border-[#E6E6E6] pt-4">
-                <Button variant="secondary" type="button" onClick={() => setIsModalOpen(false)}>
-                  Cancel
-                </Button>
-                <Button variant="primary" type="submit" disabled={submitting}>
-                  {submitting ? "Publishing…" : "Publish Opportunity"}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {creating && (
+        <OpportunityForm
+          onClose={() => setCreating(false)}
+          onSaved={() => {
+            setCreating(false);
+            list.retry();
+          }}
+        />
       )}
     </div>
   );
 }
 
 export function OpportunityDetailScreen({ id }: { id: string }) {
-  const { apiFetch } = useApi();
   const { user } = useAuth();
-  const [opp, setOpp] = useState<Opportunity | null>(() => getOpportunity(id) || null);
-  const [loading, setLoading] = useState(!opp);
+  const resource = useResource<Opportunity>(`/opportunities/${id}`);
+  const [local, setLocal] = useState<Opportunity | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [reason, setReason] = useState("");
+  const { run, busy } = useAction();
+  const opp = local ?? resource.data;
+  const isStudent = user?.role === "STUDENT";
+  const canManage = can(user?.role, "OPPORTUNITY_CREATE");
 
-  // Demo data is only the first render: the live record always replaces it (status, allocation, deadlines)
-  useEffect(() => {
-    apiFetch(`/opportunities/${id}`)
-      .then((res) => res.json())
-      .then((json) => {
-        if (json?.data) {
-          setOpp(json.data);
-        }
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  const back = (
+    <Link className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-text-muted transition hover:text-brand-blue" href="/opportunities">
+      ← All opportunities
+    </Link>
+  );
 
-  const scrollToBidDesk = () => {
-    const el = document.getElementById("bid-desk-section");
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth" });
-    }
-  };
-
-  if (!opp && !loading) {
+  if (resource.loading && !opp) {
     return (
       <div className="space-y-5">
-        <Link className="inline-flex items-center gap-1.5 text-xs font-bold text-[#666D7A] hover:text-[#3978B8] transition" href="/opportunities">
-          ← All opportunities
-        </Link>
-        <Card className="p-8 text-center border-[#E6E6E6] bg-white shadow-card">
-          <h2 className="text-lg font-bold text-[#30343B]">Opportunity Not Found</h2>
-          <p className="mt-2 text-sm text-[#666D7A]">The opportunity with ID "{id}" could not be located.</p>
+        {back}
+        <Card className="space-y-3 p-6">
+          <Skeleton className="h-6 w-1/2" />
+          <Skeleton className="h-4 w-1/3" />
+          <Skeleton className="h-24 w-full" />
         </Card>
       </div>
     );
   }
+  if (!opp) {
+    return (
+      <div className="space-y-5">
+        {back}
+        <EmptyState
+          action={
+            resource.error && !/not found/i.test(resource.error) ? (
+              <Button onClick={resource.retry} variant="secondary">
+                Try again
+              </Button>
+            ) : undefined
+          }
+          description={resource.error && !/not found/i.test(resource.error) ? resource.error : "It may have been removed, or the link is wrong."}
+          icon={<IconBriefcase size={22} />}
+          title="Opportunity not found"
+        />
+      </div>
+    );
+  }
 
-  if (!opp) return <div className="p-8 text-[#666D7A]">Loading opportunity...</div>;
+  const open = takesBids(opp);
+  const closesLabel = closingLabel(opp);
+  const close = async () => {
+    const json = await run<{ data: Opportunity }>("close", `/opportunities/${opp.id}/close`, { body: { reason: reason.trim() } });
+    if (json?.data) {
+      setLocal(json.data);
+      setClosing(false);
+    }
+  };
 
   return (
     <div className="space-y-7">
-      <Link className="inline-flex items-center gap-1.5 text-xs font-bold text-[#666D7A] hover:text-[#3978B8] transition" href="/opportunities">
-        ← All opportunities
-      </Link>
+      {back}
       <PageHeader
+        action={
+          canManage && open ? (
+            <div className="flex gap-2">
+              <Button onClick={() => setEditing(true)} variant="secondary">
+                Edit
+              </Button>
+              <Button onClick={() => { setReason(""); setClosing(true); }} variant="destructive">
+                Close…
+              </Button>
+            </div>
+          ) : isStudent && open ? (
+            <Button onClick={() => document.getElementById("bid-desk-section")?.scrollIntoView({ behavior: "smooth" })}>
+              <IconBriefcase size={16} />
+              <span>Bid on this work</span>
+            </Button>
+          ) : undefined
+        }
+        description={opp.description}
         eyebrow={opp.company}
         title={opp.project}
-        description={opp.description}
-        action={
-          <Button variant="primary" onClick={scrollToBidDesk}>
-            <IconBriefcase size={16} />
-            <span>Start proposal</span>
-          </Button>
-        }
       />
+
+      {opp.status === "CLOSED" && opp.closedReason && (
+        <Card className="border-[#E6E6E6] p-4 text-sm text-brand-text">
+          <strong>Closed before allocation</strong>
+          {opp.closedBy ? ` by ${opp.closedBy}` : ""}
+          {opp.closedAt ? ` on ${formatDate(opp.closedAt)}` : ""}: {opp.closedReason}
+        </Card>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="p-6 lg:col-span-2 border-[#E6E6E6] bg-white shadow-card">
+        <Card className="p-6 lg:col-span-2">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={opp.status} />
             <Badge tone="blue">{opp.category}</Badge>
           </div>
-          <h2 className="mt-6 text-base font-bold text-[#30343B]">Expected Deliverables</h2>
-          <ul className="mt-3.5 space-y-2.5">
-            {opp.deliverables.map((deliverable) => (
-              <li className="flex items-center gap-2.5 text-sm text-[#30343B]" key={deliverable}>
-                <span className="text-[#3978B8] font-bold">✓</span>
-                <span>{deliverable}</span>
+          <h2 className="mt-6 text-base font-bold text-brand-text">Deliverables</h2>
+          <p className="text-xs text-brand-text-muted">Each one becomes a milestone once the work is allocated.</p>
+          <ul className="mt-3 space-y-2.5">
+            {opp.deliverables.map((d) => (
+              <li className="flex items-center gap-2.5 text-sm text-brand-text" key={d}>
+                <span className="font-bold text-brand-blue">✓</span>
+                <span className="break-words">{d}</span>
               </li>
             ))}
           </ul>
-          <div className="mt-8 border-t border-[#E6E6E6] pt-5">
-            <h3 className="font-bold text-[#30343B] text-sm">Institutional Bid Desk Instructions</h3>
-            <p className="mt-1.5 text-xs leading-5 text-[#666D7A]">
-              Submit bids and proposal documents below. Bid Desk Analysts and Cell Coordinators review submitted proposals, inspect documents, and manage assignment safeguarding directly in the Bid Desk.
-            </p>
+          <h2 className="mt-6 text-base font-bold text-brand-text">Skills needed</h2>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {opp.skills.map((s) => (
+              <span className="rounded-full bg-[#EFF6FC] px-2.5 py-0.5 text-xs font-semibold text-brand-blue-dark ring-1 ring-[#C2DCF2]" key={s}>
+                {s}
+              </span>
+            ))}
           </div>
+          <p className="mt-6 border-t border-brand-border pt-4 text-xs leading-5 text-brand-text-muted">
+            {isStudent
+              ? "Bid with your price, timing and a short note (a PDF proposal helps). Staff compare bids and allocate the work to one student; everyone else hears back."
+              : "Bid desk analysts and cell coordinators review the bids below and allocate the work to one student. Academic safeguards are checked again at allocation."}
+          </p>
         </Card>
 
-        <Card className="h-fit p-6 border-[#E6E6E6] bg-white shadow-card">
-          <h2 className="font-bold text-[#30343B] text-base border-b border-[#E6E6E6] pb-3">At a Glance</h2>
+        <Card className="h-fit p-6">
+          <h2 className="border-b border-brand-border pb-3 text-base font-bold text-brand-text">At a glance</h2>
           <dl className="mt-4 space-y-3.5 text-xs">
-            <div className="flex items-center justify-between">
-              <dt className="text-[#666D7A]">Budget</dt>
-              <dd className="font-bold text-[#30343B] text-sm">{formatCurrency(opp.budget)}</dd>
-            </div>
-            <div className="flex items-center justify-between">
-              <dt className="text-[#666D7A]">Deadline</dt>
-              <dd className="font-semibold text-[#30343B]">{formatDate(opp.deadline)}</dd>
-            </div>
-            {/* U11: "Student Match" is hidden until the real skill match (F4); the stored matchScore is a placeholder */}
-            <div className="flex items-center justify-between">
-              <dt className="text-[#666D7A]">Last Updated</dt>
-              <dd className="font-semibold text-[#30343B]">{formatDate(opp.updatedAt)}</dd>
-            </div>
+            {[
+              ["Budget", <span className="num text-sm font-bold" key="b">{formatCurrency(opp.budget)}</span>],
+              ["Minimum tier", <TierBadge key="t" showName suffix="+" tier={opp.requiredTier} />],
+              ["Client deadline", safeDate(opp.deadline)],
+              ...(opp.bidsCloseAt ? [["Bids close", safeDate(opp.bidsCloseAt)] as const] : []),
+              ["Estimated work", `${opp.estimatedHours} hours`],
+              ...(!isStudent ? [["Bids so far", String(opp.numberOfBids)] as const] : []),
+              ["Last updated", safeDate(opp.updatedAt)],
+            ].map(([k, v]) => (
+              <div className="flex items-center justify-between gap-3" key={String(k)}>
+                <dt className="text-brand-text-muted">{k}</dt>
+                <dd className="text-right font-semibold text-brand-text">{v}</dd>
+              </div>
+            ))}
           </dl>
+          {closesLabel && <p className={`mt-4 rounded-lg px-3 py-2 text-xs font-bold ${closesLabel.urgent ? "bg-rose-50 text-rose-700" : "bg-[#FEF6EE] text-brand-orange-dark"}`}>{closesLabel.text}</p>}
         </Card>
       </div>
+
       {/* Phase 4: allocated (or cancelled) work shows its delivery panel; students see their eligibility before bidding */}
-      {(opp.status === "ALLOCATED" || opp.status === "CLOSED") && <ProjectPanel opportunity={opp} />}
-      {user?.role === "STUDENT" && (opp.status === "OPEN" || opp.status === "UNDER_REVIEW") && <EligibilityCard opportunity={opp} />}
+      {(opp.status === "ALLOCATED" || (opp.status === "CLOSED" && !opp.closedReason)) && <ProjectPanel opportunity={opp} />}
+      {isStudent && open && <EligibilityCard opportunity={opp} />}
       <BidDesk opportunity={opp} />
+
+      {editing && (
+        <OpportunityForm
+          existing={opp}
+          onClose={() => setEditing(false)}
+          onSaved={(saved) => {
+            setLocal(saved);
+            setEditing(false);
+          }}
+        />
+      )}
+      {closing && (
+        <div className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-[#30343B]/60 p-4 backdrop-blur-sm" onMouseDown={() => setClosing(false)}>
+          <div aria-label="Close opportunity" aria-modal="true" className="w-full max-w-md space-y-3 rounded-2xl bg-white p-6 shadow-2xl" onMouseDown={(e) => e.stopPropagation()} role="dialog">
+            <h2 className="text-lg font-bold text-brand-text">Close this opportunity?</h2>
+            <p className="text-sm text-brand-text-muted">
+              It stops taking bids. {opp.numberOfBids > 0 ? `The ${opp.numberOfBids} student${opp.numberOfBids === 1 ? "" : "s"} who bid get a message with your reason.` : "Nobody has bid yet."}
+            </p>
+            <textarea
+              aria-label="Reason"
+              className="w-full rounded-xl border border-brand-border p-3 text-sm outline-none focus:border-brand-blue focus:ring-2 focus:ring-brand-blue-border"
+              maxLength={300}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. The client withdrew the project"
+              rows={3}
+              value={reason}
+            />
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setClosing(false)} variant="ghost">
+                Keep it open
+              </Button>
+              <Button disabled={busy === "close" || reason.trim().length < 5} onClick={close} variant="destructive">
+                Close opportunity
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
