@@ -1,9 +1,27 @@
 import bcrypt from "bcryptjs";
-import { DEFAULT_SIGNUP_SETTINGS, type AccountStatus, type SignupRequest, type SignupSubmission, type User } from "@edurev/types";
+import {
+  admissionYearProblem,
+  CATALOG_NAME_PATTERN,
+  catalogProblems,
+  DEFAULT_SIGNUP_SETTINGS,
+  effectiveCatalog,
+  matchCourse,
+  matchProgram,
+  MAX_DURATION_YEARS,
+  MIN_DURATION_YEARS,
+  tidyName,
+  yearOfStudy,
+  type AccountStatus,
+  type CatalogCourse,
+  type SignupCatalog,
+  type SignupRequest,
+  type SignupSubmission,
+  type User,
+} from "@edurev/types";
 import { isDbConnected } from "../config/db.js";
 import { AcademicSnapshotModel, HourLogModel, StudentModel, UserModel } from "../models/index.js";
-import { getSettingsService } from "./analytics.service.js";
-import { dateInTimeZone, getInstitutionTimeZone } from "../utils/time.js";
+import { getSettingsService, updateSettingsService } from "./analytics.service.js";
+import { currentAcademicYear, dateInTimeZone, getInstitutionTimeZone } from "../utils/time.js";
 import { needsEmailVerification, sendSignupCode } from "./email-codes.service.js";
 import { deleteCodesFor } from "./otp.service.js";
 
@@ -15,13 +33,81 @@ function httpError(message: string, statusCode: number) {
   return err;
 }
 
-/** Public sign-up configuration (whether sign-ups are open and which email domains are allowed). */
-export async function getSignupConfigService(): Promise<{ enabled: boolean; domains: string[] }> {
+/**
+ * Public sign-up configuration: whether sign-ups are open, which email domains are allowed and, for the form
+ * (docs/modules/signup-details.md), the course → program list and the current academic year.
+ */
+export async function getSignupConfigService(): Promise<{ enabled: boolean; domains: string[]; catalog: SignupCatalog; academicYear: number }> {
   const settings = await getSettingsService();
   return {
     enabled: isDbConnected() && (settings.signupEnabled ?? DEFAULT_SIGNUP_SETTINGS.signupEnabled),
     domains: settings.allowedSignupDomains?.length ? settings.allowedSignupDomains : DEFAULT_SIGNUP_SETTINGS.allowedSignupDomains,
+    catalog: effectiveCatalog(settings.signupCatalog),
+    academicYear: await currentAcademicYear(),
   };
+}
+
+export interface ResolvedSignupDetails {
+  course: string;
+  program: string;
+  year: number;
+  admissionYear?: number;
+  lateralEntry?: boolean;
+  durationYears?: number;
+  needsReview: ("course" | "program")[];
+}
+
+type DetailsInput = Pick<SignupSubmission, "course" | "program" | "year" | "admissionYear" | "lateralEntry" | "durationYears" | "courseIsOther" | "programIsOther">;
+
+/**
+ * Sign-up details (docs/modules/signup-details.md): matches the course and program to the list (case and spaces
+ * ignored, SD-04), accepts typed-in names when marked "not listed" (SD-01 / SD-02) and tags them for review,
+ * tags a listed program under the wrong course (SD-03), and turns the admission year into the year of study
+ * (SD-06..SD-09). Requests without an admission year keep the old `year` (SD-11).
+ */
+export function resolveSignupDetails(input: DetailsInput, catalog: SignupCatalog, academicYear: number): ResolvedSignupDetails {
+  const needsReview: ("course" | "program")[] = [];
+  const typedCourse = tidyName(String(input.course ?? ""));
+  let course: CatalogCourse | null = matchCourse(catalog, typedCourse);
+  let courseName: string;
+  let durationYears: number | undefined;
+  if (course) {
+    courseName = course.name;
+    durationYears = course.durationYears;
+  } else if (input.courseIsOther) {
+    if (!CATALOG_NAME_PATTERN.test(typedCourse)) throw httpError("Course name must be 2 to 60 letters or digits (also allowed: . & ( ) ' / , + -).", 400);
+    if (!Number.isInteger(input.durationYears) || input.durationYears! < MIN_DURATION_YEARS || input.durationYears! > MAX_DURATION_YEARS) {
+      throw httpError(`Course length must be ${MIN_DURATION_YEARS} to ${MAX_DURATION_YEARS} years.`, 400);
+    }
+    courseName = typedCourse;
+    durationYears = input.durationYears;
+    needsReview.push("course");
+  } else {
+    throw httpError("Please choose your course from the list, or choose “My course isn't listed”.", 400);
+  }
+
+  const typedProgram = tidyName(String(input.program ?? ""));
+  const program = matchProgram(catalog, typedProgram, course);
+  let programName: string;
+  if (program) {
+    programName = program.name;
+    if (!program.underCourse) needsReview.push("program");
+  } else if (input.programIsOther) {
+    if (!CATALOG_NAME_PATTERN.test(typedProgram)) throw httpError("Program name must be 2 to 60 letters or digits (also allowed: . & ( ) ' / , + -).", 400);
+    programName = typedProgram;
+    needsReview.push("program");
+  } else {
+    throw httpError("Please choose your program from the list, or choose “My program isn't listed”.", 400);
+  }
+
+  if (input.admissionYear !== undefined && input.admissionYear !== null) {
+    const yearInput = { admissionYear: Number(input.admissionYear), durationYears: durationYears!, lateralEntry: input.lateralEntry === true };
+    const problem = admissionYearProblem(yearInput, academicYear);
+    if (problem) throw httpError(problem, 400);
+    return { course: courseName, program: programName, year: yearOfStudy(yearInput, academicYear), admissionYear: yearInput.admissionYear, lateralEntry: yearInput.lateralEntry, durationYears, needsReview };
+  }
+  if (!Number.isInteger(input.year) || input.year < 1 || input.year > 5) throw httpError("Year must be between 1 and 5.", 400);
+  return { course: courseName, program: programName, year: input.year, durationYears, needsReview };
 }
 
 function isDuplicateKey(err: any): boolean {
@@ -57,12 +143,17 @@ export async function signupService(input: SignupSubmission): Promise<void> {
   ]);
   if (regStudent || (regUser && regUser.email !== email)) throw registrationTaken();
 
+  // Sign-up details (docs/modules/signup-details.md): list matching, "not listed" values and the year of study
+  const resolved = resolveSignupDetails(input, config.catalog, config.academicYear);
   const details = {
     registrationNumber,
-    program: input.program,
-    course: input.course,
-    year: input.year,
+    program: resolved.program,
+    course: resolved.course,
+    year: resolved.year,
     requestedAt: new Date().toISOString(),
+    ...(resolved.admissionYear !== undefined ? { admissionYear: resolved.admissionYear, lateralEntry: resolved.lateralEntry } : {}),
+    ...(resolved.durationYears !== undefined ? { durationYears: resolved.durationYears } : {}),
+    ...(resolved.needsReview.length ? { needsReview: resolved.needsReview } : {}),
   };
 
   if (existing) {
@@ -147,6 +238,9 @@ function toRequest(user: User): SignupRequest {
     rejectionReason: s.rejectionReason,
     studentId: user.studentId,
     ...(s.emailVerifiedAt ? { emailVerifiedAt: s.emailVerifiedAt } : {}),
+    ...(s.admissionYear !== undefined ? { admissionYear: s.admissionYear, lateralEntry: Boolean(s.lateralEntry) } : {}),
+    ...(s.durationYears !== undefined ? { durationYears: s.durationYears } : {}),
+    ...(s.needsReview?.length ? { needsReview: [...s.needsReview] } : {}),
   };
 }
 
@@ -184,9 +278,65 @@ async function pendingUser(userId: string) {
  * Approves a sign-up: creates the student record at TIER_1 with an academic record that blocks allocation
  * until a Faculty Director enters the official CGPA, and activates the account.
  */
-export async function approveSignupService(userId: string, decidedBy: string): Promise<SignupRequest> {
+export interface ApproveOptions {
+  /** SD-12: the coordinator's corrections (validated like a sign-up; typed-in names allowed). */
+  details?: Partial<Pick<SignupSubmission, "course" | "program" | "admissionYear" | "lateralEntry" | "durationYears" | "year">>;
+  /** SD-13: add a typed-in course / program to the list (Administrator only). */
+  addToCatalog?: boolean;
+  /** Whether the approver may change the list (SETTINGS_MANAGE). */
+  canEditCatalog?: boolean;
+}
+
+/** SD-13: adds a course and/or program to the saved list (keeps it valid). */
+async function addToCatalog(courseName: string, programName: string, durationYears: number): Promise<void> {
+  const settings = await getSettingsService();
+  const catalog: SignupCatalog = JSON.parse(JSON.stringify(effectiveCatalog(settings.signupCatalog)));
+  let course = matchCourse(catalog, courseName);
+  if (!course) {
+    course = { name: courseName, durationYears, programs: [] };
+    catalog.courses.push(course);
+  }
+  if (!course.programs.some((p) => tidyName(p).toLowerCase() === tidyName(programName).toLowerCase())) course.programs.push(programName);
+  const checked = catalogProblems(catalog);
+  if (!checked.catalog) throw httpError(checked.problems.join(" "), 400);
+  await updateSettingsService({ signupCatalog: checked.catalog });
+}
+
+export async function approveSignupService(userId: string, decidedBy: string, options: ApproveOptions = {}): Promise<SignupRequest> {
   const user = await pendingUser(userId);
   const s = user.signup!;
+
+  // Sign-up details (SD-12 / SD-13): the coordinator may correct the course, program and admission year
+  let final = { course: s.course, program: s.program, year: s.year, admissionYear: s.admissionYear as number | undefined, lateralEntry: s.lateralEntry as boolean | undefined, durationYears: s.durationYears as number | undefined };
+  let reviewed = false;
+  const settings = await getSettingsService();
+  const catalog = effectiveCatalog(settings.signupCatalog);
+  const academicYear = await currentAcademicYear();
+  if (options.addToCatalog && !options.canEditCatalog) throw httpError("Only an Administrator can add to the course and program list.", 403);
+  if (options.details && Object.keys(options.details).length > 0) {
+    const d = options.details;
+    const admissionYear = d.admissionYear !== undefined ? d.admissionYear : s.admissionYear;
+    const resolved = resolveSignupDetails(
+      {
+        course: d.course ?? s.course,
+        program: d.program ?? s.program,
+        year: d.year ?? s.year,
+        admissionYear: admissionYear ?? undefined,
+        lateralEntry: d.lateralEntry ?? s.lateralEntry ?? false,
+        durationYears: d.durationYears ?? s.durationYears,
+        courseIsOther: true,
+        programIsOther: true,
+      },
+      catalog,
+      academicYear
+    );
+    final = { course: resolved.course, program: resolved.program, year: resolved.year, admissionYear: resolved.admissionYear, lateralEntry: resolved.lateralEntry, durationYears: resolved.durationYears };
+    reviewed = true;
+  } else if (s.admissionYear !== undefined && s.durationYears !== undefined) {
+    // time may have passed since the request: recalculate the year of study
+    final.year = yearOfStudy({ admissionYear: s.admissionYear, durationYears: s.durationYears, lateralEntry: s.lateralEntry }, academicYear);
+  }
+  if (options.addToCatalog) await addToCatalog(final.course, final.program, final.durationYears ?? 4);
   const studentId = `stu-${s.registrationNumber.toLowerCase()}`;
   if (await StudentModel.exists({ $or: [{ id: studentId }, { registrationNumber: s.registrationNumber }] })) {
     throw httpError("A student record with this registration number already exists.", 409);
@@ -205,9 +355,11 @@ export async function approveSignupService(userId: string, decidedBy: string): P
     name: user.name,
     email: user.email,
     avatarInitials: initials || "ST",
-    program: s.program,
-    course: s.course,
-    year: s.year,
+    program: final.program,
+    course: final.course,
+    year: final.year,
+    ...(final.admissionYear !== undefined ? { admissionYear: final.admissionYear, lateralEntry: Boolean(final.lateralEntry) } : {}),
+    ...(final.durationYears !== undefined ? { durationYears: final.durationYears } : {}),
     tier: "TIER_1",
     status: "ACTIVE",
     skills: [],
@@ -232,7 +384,20 @@ export async function approveSignupService(userId: string, decidedBy: string): P
     { upsert: true }
   );
 
-  user.set({ status: "ACTIVE", studentId, "signup.decidedBy": decidedBy, "signup.decidedAt": new Date().toISOString(), "signup.rejectionReason": undefined });
+  user.set({
+    status: "ACTIVE",
+    studentId,
+    "signup.decidedBy": decidedBy,
+    "signup.decidedAt": new Date().toISOString(),
+    "signup.rejectionReason": undefined,
+    "signup.course": final.course,
+    "signup.program": final.program,
+    "signup.year": final.year,
+    ...(final.admissionYear !== undefined ? { "signup.admissionYear": final.admissionYear, "signup.lateralEntry": Boolean(final.lateralEntry) } : {}),
+    ...(final.durationYears !== undefined ? { "signup.durationYears": final.durationYears } : {}),
+    // SD-12: the coordinator checked the details
+    ...(reviewed ? { "signup.needsReview": [] } : {}),
+  });
   await user.save();
   return toRequest(user.toObject());
 }
@@ -256,4 +421,26 @@ export async function deleteSignupAccount(email: string): Promise<void> {
     await HourLogModel.deleteOne({ studentId: user.studentId });
   }
   await UserModel.deleteOne({ id: user.id });
+}
+
+/**
+ * SD-10: moves every student with an admission year to the right year of study (rolls over on 1 July).
+ * Idempotent; run by the hourly checks. Returns how many students changed.
+ */
+export async function refreshYearsOfStudyService(now = new Date(), onlyStudentIds?: string[]): Promise<number> {
+  if (!isDbConnected()) return 0;
+  const academicYear = await currentAcademicYear(now);
+  const filter: Record<string, unknown> = { admissionYear: { $type: "number" }, durationYears: { $type: "number" } };
+  if (onlyStudentIds) filter.id = { $in: onlyStudentIds };
+  const students = await StudentModel.find(filter, { id: 1, year: 1, admissionYear: 1, durationYears: 1, lateralEntry: 1 }).lean<
+    { id: string; year: number; admissionYear: number; durationYears: number; lateralEntry?: boolean }[]
+  >();
+  let changed = 0;
+  for (const st of students) {
+    const year = yearOfStudy(st, academicYear);
+    if (year === st.year) continue;
+    await StudentModel.updateOne({ id: st.id, year: st.year }, { $set: { year } });
+    changed++;
+  }
+  return changed;
 }

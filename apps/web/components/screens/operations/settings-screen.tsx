@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { RequirePermission } from "@/components/ui/require-permission";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SafeguardLimitsCard } from "@/components/settings/safeguard-limits-card";
+import { SignupCatalogCard } from "@/components/settings/signup-catalog-card";
 import { useApi } from "@/lib/api";
 import { useToast } from "@/lib/toast";
 
@@ -42,6 +43,10 @@ export function SettingsScreen() {
         {/* Phase 4 (G1): safeguard limits */}
         <div className="mt-7">
           <SafeguardLimitsCard />
+        </div>
+        {/* Sign-up details: the course → program list for the sign-up form */}
+        <div className="mt-7">
+          <SignupCatalogCard />
         </div>
       </RequirePermission>
     </div>

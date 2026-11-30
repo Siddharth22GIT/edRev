@@ -100,7 +100,11 @@ describe("Student Sign-up Suite", () => {
       if (!isDbConnected()) return t.skip("demo data mode");
       const res = await call("GET", "/auth/signup-config");
       assert.strictEqual(res.status, 200);
-      assert.deepStrictEqual(res.json.data, { enabled: true, domains: ["lpu.in"] });
+      assert.strictEqual(res.json.data.enabled, true);
+      assert.deepStrictEqual(res.json.data.domains, ["lpu.in"]);
+      // Sign-up details (additive): the course → program list and the academic year for the form
+      assert.ok(res.json.data.catalog.courses.length > 0);
+      assert.ok(Number.isInteger(res.json.data.academicYear));
     });
 
     it("accepts only exact @lpu.in addresses", async (t) => {

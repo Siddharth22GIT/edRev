@@ -1,4 +1,5 @@
 import { deleteUnverifiedSignupsService } from "./email-codes.service.js";
+import { refreshYearsOfStudyService } from "./signup.service.js";
 import { escalateHelpRequestsService } from "./help.service.js";
 import { autoCheckinsService } from "./hours.service.js";
 import { evaluateTierSuggestionService, listTierSuggestionsService } from "./onboarding.service.js";
@@ -15,6 +16,8 @@ export interface DailyCheckSummary {
   staleTierSuggestions: number;
   /** Email codes (VERIFY-02): first-time sign-ups that never verified their email within 24 h. */
   unverifiedSignupsDeleted?: number;
+  /** Sign-up details (SD-10): students moved to their current year of study (1 July). */
+  yearsOfStudyUpdated?: number;
 }
 
 /**
@@ -23,6 +26,7 @@ export interface DailyCheckSummary {
  * 3. Help requests unanswered for 2 working days → escalated.
  * 4. H2: pending tier suggestions whose criteria are no longer met → withdrawn by the system.
  * 5. Email codes (VERIFY-02): sign-ups that never verified their email within 24 h → deleted (full runs only).
+ * 6. Sign-up details (SD-10): year of study recalculated from the admission year (rolls over on 1 July).
  * `onlyStudentIds` limits a run to some students (an Administrator re-checking one student, and the tests).
  */
 export async function runDailyChecks(options: { now?: Date; onlyStudentIds?: string[] } = {}): Promise<DailyCheckSummary> {
@@ -54,6 +58,10 @@ export async function runDailyChecks(options: { now?: Date; onlyStudentIds?: str
       const after = await evaluateTierSuggestionService(s.studentId);
       if (!after) summary.staleTierSuggestions++;
     }
+  });
+
+  await step("years of study", async () => {
+    summary.yearsOfStudyUpdated = await refreshYearsOfStudyService(now, scope);
   });
 
   if (!scope) {

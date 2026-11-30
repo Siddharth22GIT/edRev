@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { changePasswordService, getMeService, loginService, updatePreferencesService } from "../services/auth.service.js";
-import { SIGNUP_COURSES, SIGNUP_PROGRAMS, type UserPreferences } from "@edurev/types";
+import type { UserPreferences } from "@edurev/types";
 import { getSignupConfigService, signupService } from "../services/signup.service.js";
 import { forgotPasswordService, resendSignupCodeService, resetPasswordService, verifySignupService } from "../services/email-codes.service.js";
 import { clear, consume, isLimited, record } from "../utils/rate-limit.js";
@@ -69,13 +69,35 @@ export async function signupHandler(req: Request, res: Response): Promise<void> 
   }
   if (password.toLowerCase() === email) return void errorResponse(res, "Password can't be the same as your email.");
   if (!/^[A-Za-z0-9]{4,20}$/.test(registrationNumber)) return void errorResponse(res, "Registration number must be 4 to 20 letters or digits.");
-  if (!(SIGNUP_PROGRAMS as readonly string[]).includes(body.program)) return void errorResponse(res, "Please choose your program from the list.");
-  if (!(SIGNUP_COURSES as readonly string[]).includes(body.course)) return void errorResponse(res, "Please choose your course from the list.");
-  if (!Number.isInteger(body.year) || body.year < 1 || body.year > 5) return void errorResponse(res, "Year must be between 1 and 5.");
+  // Sign-up details (docs/modules/signup-details.md): the course / program are matched to the list by the service
+  if (typeof body.course !== "string" || !body.course.trim() || body.course.length > 80) return void errorResponse(res, "Please choose your course from the list.");
+  if (typeof body.program !== "string" || !body.program.trim() || body.program.length > 80) return void errorResponse(res, "Please choose your program from the list.");
+  const hasAdmissionYear = body.admissionYear !== undefined && body.admissionYear !== null;
+  if (hasAdmissionYear && !Number.isInteger(body.admissionYear)) return void errorResponse(res, "Please choose the year you joined your course.");
+  // SD-11: older forms send the year of study instead of the admission year
+  if (!hasAdmissionYear && (!Number.isInteger(body.year) || body.year < 1 || body.year > 5)) return void errorResponse(res, "Year must be between 1 and 5.");
+  for (const flag of ["lateralEntry", "courseIsOther", "programIsOther"] as const) {
+    if (body[flag] !== undefined && typeof body[flag] !== "boolean") return void errorResponse(res, `${flag} must be true or false.`);
+  }
+  if (body.durationYears !== undefined && !Number.isInteger(body.durationYears)) return void errorResponse(res, "Course length must be a whole number of years.");
   if (body.acceptSafeguards !== true) return void errorResponse(res, "Please accept the academic safeguards to continue.");
 
   try {
-    await signupService({ name, email, password, registrationNumber, program: body.program, course: body.course, year: body.year, acceptSafeguards: true });
+    await signupService({
+      name,
+      email,
+      password,
+      registrationNumber,
+      program: body.program,
+      course: body.course,
+      year: Number.isInteger(body.year) ? body.year : 0,
+      acceptSafeguards: true,
+      ...(hasAdmissionYear ? { admissionYear: body.admissionYear } : {}),
+      ...(body.lateralEntry !== undefined ? { lateralEntry: body.lateralEntry } : {}),
+      ...(body.durationYears !== undefined ? { durationYears: body.durationYears } : {}),
+      ...(body.courseIsOther !== undefined ? { courseIsOther: body.courseIsOther } : {}),
+      ...(body.programIsOther !== undefined ? { programIsOther: body.programIsOther } : {}),
+    });
     received();
   } catch (err: any) {
     errorResponse(res, err.message || "Sign-up failed.", err.statusCode || 400);

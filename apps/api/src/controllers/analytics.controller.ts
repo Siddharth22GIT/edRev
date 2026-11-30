@@ -8,7 +8,7 @@ import {
   getSettingsService,
   updateSettingsService,
 } from "../services/analytics.service.js";
-import type { SettingsSummary } from "@edurev/types";
+import { catalogProblems, type SettingsSummary } from "@edurev/types";
 import { getOpportunitiesService } from "../services/opportunity.service.js";
 
 const errorResponse = (res: Response, message: string, status = 400) =>
@@ -148,8 +148,18 @@ export async function updateSettingsHandler(req: Request, res: Response): Promis
     update.allowedSignupDomains = domains as string[];
   }
 
+  // Sign-up details (SD-15): the course → program list
+  if (body.signupCatalog !== undefined) {
+    const checked = catalogProblems(body.signupCatalog);
+    if (!checked.catalog) {
+      errorResponse(res, checked.problems.slice(0, 5).join(" "));
+      return;
+    }
+    update.signupCatalog = checked.catalog;
+  }
+
   if (Object.keys(update).length === 0) {
-    errorResponse(res, "Nothing to update. Editable fields: organizationName, notificationEmail, timezone, weeklyDigestEnabled, signupEnabled, allowedSignupDomains.");
+    errorResponse(res, "Nothing to update. Editable fields: organizationName, notificationEmail, timezone, weeklyDigestEnabled, signupEnabled, allowedSignupDomains, signupCatalog.");
     return;
   }
 

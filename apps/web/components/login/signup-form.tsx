@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SIGNUP_COURSES, SIGNUP_PROGRAMS } from "@edurev/types";
+import { academicYearOf, DEFAULT_SIGNUP_CATALOG, type SignupCatalog } from "@edurev/types";
+import { CourseFields, courseState, type CourseValue } from "@/components/login/course-fields";
 import { VerifiedDone, VerifyEmailStep } from "@/components/login/email-code";
 import { IconCheckCircle, IconShield } from "@/components/ui/icons";
 import { API_BASE } from "@/lib/api";
@@ -15,13 +16,12 @@ const labelCls = "block text-xs font-bold uppercase tracking-wider text-[#666D7A
  * verifies their college email with a 6-digit code (docs/modules/email-codes.md).
  */
 export function SignupForm({ onBackToSignIn }: { onBackToSignIn: (email?: string) => void }) {
-  const [config, setConfig] = useState<{ enabled: boolean; domains: string[] } | null>(null);
+  const [config, setConfig] = useState<{ enabled: boolean; domains: string[]; catalog?: SignupCatalog; academicYear?: number } | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [registrationNumber, setRegistrationNumber] = useState("");
-  const [program, setProgram] = useState<string>(SIGNUP_PROGRAMS[0]);
-  const [course, setCourse] = useState<string>(SIGNUP_COURSES[0]);
-  const [year, setYear] = useState(1);
+  // Sign-up details (docs/modules/signup-details.md): course, program and the year they joined
+  const [details, setDetails] = useState<CourseValue>({ course: "", program: "", admissionYear: "", lateralEntry: false, durationYears: 4 });
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [accepted, setAccepted] = useState(false);
@@ -38,6 +38,9 @@ export function SignupForm({ onBackToSignIn }: { onBackToSignIn: (email?: string
   }, []);
 
   const domains = config?.domains ?? ["lpu.in"];
+  const catalog = config?.catalog ?? DEFAULT_SIGNUP_CATALOG;
+  const academicYear = config?.academicYear ?? academicYearOf(new Date().toISOString().slice(0, 10));
+  const courseInfo = courseState(details, catalog, academicYear);
   const emailDomain = email.trim().toLowerCase().split("@")[1] ?? "";
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && domains.includes(emailDomain);
   const rules = [
@@ -46,7 +49,7 @@ export function SignupForm({ onBackToSignIn }: { onBackToSignIn: (email?: string
     { ok: password.length > 0 && password === confirm, label: "Passwords match" },
   ];
   const valid =
-    /^[A-Za-z][A-Za-z .'-]{1,59}$/.test(name.trim()) && emailOk && /^[A-Za-z0-9]{4,20}$/.test(registrationNumber.trim()) && rules.every((r) => r.ok) && accepted;
+    /^[A-Za-z][A-Za-z .'-]{1,59}$/.test(name.trim()) && emailOk && /^[A-Za-z0-9]{4,20}$/.test(registrationNumber.trim()) && courseInfo.valid && rules.every((r) => r.ok) && accepted;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,7 +59,7 @@ export function SignupForm({ onBackToSignIn }: { onBackToSignIn: (email?: string
       const res = await fetch(`${API_BASE}/auth/signup`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), email: email.trim(), registrationNumber: registrationNumber.trim(), program, course, year, password, acceptSafeguards: accepted, website }),
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), registrationNumber: registrationNumber.trim(), ...courseInfo.payload, password, acceptSafeguards: accepted, website }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) throw new Error(json?.message || "Sign-up failed. Please try again.");
@@ -116,45 +119,16 @@ export function SignupForm({ onBackToSignIn }: { onBackToSignIn: (email?: string
         </p>
       </div>
 
+      <div>
+        <label className={labelCls} htmlFor="su-reg">
+          Registration no.
+        </label>
+        <input className={field} id="su-reg" maxLength={20} onChange={(e) => setRegistrationNumber(e.target.value)} placeholder="e.g. 12345678" required value={registrationNumber} />
+      </div>
+
+      <CourseFields academicYear={academicYear} catalog={catalog} onChange={setDetails} value={details} />
+
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className={labelCls} htmlFor="su-reg">
-            Registration no.
-          </label>
-          <input className={field} id="su-reg" maxLength={20} onChange={(e) => setRegistrationNumber(e.target.value)} placeholder="e.g. 12345678" required value={registrationNumber} />
-        </div>
-        <div>
-          <label className={labelCls} htmlFor="su-year">
-            Year
-          </label>
-          <select className={field} id="su-year" onChange={(e) => setYear(Number(e.target.value))} value={year}>
-            {[1, 2, 3, 4, 5].map((y) => (
-              <option key={y} value={y}>
-                Year {y}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className={labelCls} htmlFor="su-program">
-            Program
-          </label>
-          <select className={field} id="su-program" onChange={(e) => setProgram(e.target.value)} value={program}>
-            {SIGNUP_PROGRAMS.map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className={labelCls} htmlFor="su-course">
-            Course
-          </label>
-          <select className={field} id="su-course" onChange={(e) => setCourse(e.target.value)} value={course}>
-            {SIGNUP_COURSES.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </div>
         <div>
           <label className={labelCls} htmlFor="su-password">
             Password

@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import type { AccountStatus } from "@edurev/types";
+import { can, type AccountStatus } from "@edurev/types";
 import { approveSignupService, listSignupRequestsService, rejectSignupService } from "../services/signup.service.js";
 
 const errorResponse = (res: Response, message: string, status = 400) => res.status(status).json({ message });
@@ -21,7 +21,33 @@ export async function listSignupRequestsHandler(req: Request, res: Response): Pr
 
 export async function approveSignupHandler(req: Request, res: Response): Promise<void> {
   try {
-    const data = await approveSignupService(getParam(req.params.id), `${req.user!.role}:${req.user!.id}`);
+    // Sign-up details (SD-12 / SD-13): optional corrections, and adding a typed-in value to the list (Administrator)
+    const body = req.body ?? {};
+    const raw = body.details;
+    if (raw !== undefined && (typeof raw !== "object" || raw === null || Array.isArray(raw))) return void errorResponse(res, "details must be an object.");
+    const details: Record<string, unknown> = {};
+    if (raw) {
+      for (const k of ["course", "program"] as const) {
+        if (raw[k] === undefined) continue;
+        if (typeof raw[k] !== "string" || raw[k].length > 80) return void errorResponse(res, `${k} must be text (up to 80 characters).`);
+        details[k] = raw[k];
+      }
+      for (const k of ["admissionYear", "durationYears", "year"] as const) {
+        if (raw[k] === undefined) continue;
+        if (!Number.isInteger(raw[k])) return void errorResponse(res, `${k} must be a whole number.`);
+        details[k] = raw[k];
+      }
+      if (raw.lateralEntry !== undefined) {
+        if (typeof raw.lateralEntry !== "boolean") return void errorResponse(res, "lateralEntry must be true or false.");
+        details.lateralEntry = raw.lateralEntry;
+      }
+    }
+    if (body.addToCatalog !== undefined && typeof body.addToCatalog !== "boolean") return void errorResponse(res, "addToCatalog must be true or false.");
+    const data = await approveSignupService(getParam(req.params.id), `${req.user!.role}:${req.user!.id}`, {
+      details,
+      addToCatalog: body.addToCatalog === true,
+      canEditCatalog: can(req.user!.role, "SETTINGS_MANAGE"),
+    });
     res.json({ data, message: `${data.name} can now sign in.` });
   } catch (err: any) {
     errorResponse(res, err.message || "Failed to approve the request.", err.statusCode || 400);

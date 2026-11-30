@@ -2,6 +2,10 @@
 
 **Next:** fix the project review findings below (R-01 first), then Phase 5 (polish) in `docs/improvement-plan.md`. Phase 4 is on `main` and GitHub. Email codes are merged into `main` and pushed (23 Nov 2026); real emails tested with the Gmail App password.
 
+## Sign-up details: course, program and year of study (30 Nov 2026)
+
+The sign-up form no longer uses fixed drop-downs. An Administrator edits the course → program list on `/settings` ("Courses and programs for sign-up"). Students pick or type their course and program (anything not listed is tagged "Check course / program" for the coordinator), and give the **year they joined** (+ lateral entry); the year of study is calculated and updates itself every July. Coordinators can "Edit details" before approving; an Administrator can also add the corrected values to the list. Full rules, API and edge cases SD-01..SD-17 in `docs/modules/signup-details.md` and `docs/edge-cases.md`. 17 new tests (`signup-details.test.ts`). Nothing to set up on Render: the default list is used until an Administrator saves one.
+
 ## Live email codes fixed with Brevo (30 Nov 2026)
 
 Codes never arrived on the live site: Render's free plan blocks outbound SMTP ports (25/465/587), so Gmail SMTP failed silently there (it works on a laptop). The API now sends through **Brevo's HTTPS API** when `BREVO_API_KEY` is set (MAIL-05/06 in `docs/modules/email-codes.md`). 5 new tests (`mail-brevo.test.ts`, fetch is faked). **To do (user):** create a free Brevo account, verify the sender address, create an API key, add `BREVO_API_KEY` and `MAIL_FROM` on Render, then test Forgot password on edrev.vercel.app and check Render logs for `[mail]`.

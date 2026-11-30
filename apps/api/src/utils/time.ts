@@ -1,6 +1,7 @@
 // E9: dates in the institution's timezone (Settings → timezone, e.g. Asia/Kolkata) instead of UTC.
 // A date-only deadline like "2026-09-20" means "by the end of 20 September where the institution is".
 
+import { academicYearOf } from "@edurev/types";
 import { getSettingsService } from "../services/analytics.service.js";
 
 export const DEFAULT_TIME_ZONE = "Asia/Kolkata";
@@ -61,4 +62,9 @@ export function deadlineInstant(value: string | undefined | null, timeZone: stri
   if (DATE_ONLY.test(value)) return endOfDayInTimeZone(value, timeZone);
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/** Sign-up details (docs/modules/signup-details.md): the academic year now, in the institution's timezone (starts 1 July). */
+export async function currentAcademicYear(now = new Date()): Promise<number> {
+  return academicYearOf(dateInTimeZone(now, await getInstitutionTimeZone()));
 }

@@ -48,6 +48,10 @@ const studentSchema = new Schema<Student>(
     mentor: { type: String, required: true },
     // Set for students who joined through self sign-up (unique when present)
     registrationNumber: { type: String, unique: true, sparse: true },
+    // Sign-up details (docs/modules/signup-details.md): `year` is recalculated from these by the hourly checks
+    admissionYear: { type: Number },
+    lateralEntry: { type: Boolean },
+    durationYears: { type: Number },
     // Optional self-managed profile fields
     photoUrl: { type: String },
     bio: { type: String },
@@ -351,6 +355,8 @@ const settingsSchema = new Schema<SettingsDocument>(
     allowedSignupDomains: [{ type: String }],
     // G1: safeguard limits edited by an Administrator (validated in the service)
     safeguardLimits: { type: Schema.Types.Mixed },
+    // Sign-up details: course → program list (validated by catalogProblems)
+    signupCatalog: { type: Schema.Types.Mixed },
   },
   { timestamps: true }
 );
@@ -385,6 +391,11 @@ const userSchema = new Schema<User>(
       // Email codes (docs/modules/email-codes.md): sign-ups from 22 Nov 2026 must verify their email
       verificationRequired: { type: Boolean },
       emailVerifiedAt: { type: String },
+      // Sign-up details (docs/modules/signup-details.md)
+      admissionYear: { type: Number },
+      lateralEntry: { type: Boolean },
+      durationYears: { type: Number },
+      needsReview: [{ type: String }],
     },
     preferences: {
       celebrations: { type: Boolean },
