@@ -17,7 +17,8 @@ export function currentStage(student: Pick<Student, "trainingProgress" | "projec
 }
 
 const stageHint: Record<Stage, string> = {
-  Train: "Complete training to 60% to unlock bidding readiness",
+  // B9: bidding depends on the official tier, not training; training counts toward the next tier suggestion
+  Train: "Keep training: confirmed modules count toward your next tier. You can already bid on work at your tier.",
   Bid: "Bid on an opportunity that matches your tier",
   Earn: "Log earnings from your work for verification",
   Grow: "Keep delivering to progress toward the next tier",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ServerWakeBanner } from "@/components/layout/server-wake-banner";
 import { useRouter } from "next/navigation";
 import { AvalancheCanvas } from "@/components/login/avalanche-canvas";
 import { CountUp } from "@/components/login/count-up";
@@ -73,6 +74,11 @@ export default function LoginPage() {
   };
 
   return (
+    <>
+    {/* B10: the first visit often wakes the sleeping API; say so instead of a long silent wait */}
+    <div className="fixed inset-x-0 top-0 z-50">
+      <ServerWakeBanner />
+    </div>
     <div className="min-h-screen bg-[#F7F7F6] lg:grid lg:grid-cols-[1.05fr_1fr]">
       {/* STORY PANEL */}
       <section className="relative hidden overflow-hidden bg-gradient-to-br from-[#30343B] via-[#2B3F58] to-[#204D7D] lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col">
@@ -270,5 +276,6 @@ export default function LoginPage() {
         </div>
       </main>
     </div>
+    </>
   );
 }

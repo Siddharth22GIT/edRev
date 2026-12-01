@@ -1,6 +1,9 @@
 import { EarningsScreen } from "@/components/screens/operations-screens";
 import { RequirePermission } from "@/components/ui/require-permission";
 
+// B5: one browser-tab title per page ("Earnings · REVALANCHE", template in app/layout.tsx)
+export const metadata = { title: "Earnings" };
+
 export const dynamic = "force-dynamic";
 
 export default function EarningsPage() {

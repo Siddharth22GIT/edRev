@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { ServerWakeBanner } from "./server-wake-banner";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { MyProfileProvider } from "@/lib/my-profile";
@@ -63,6 +64,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           {/* U3: content makes room for the rail; the padding follows its width (expanded or collapsed) */}
           <div className={`min-h-screen transition-[padding] duration-200 ${collapsed ? "lg:pl-[var(--rail-width-collapsed)]" : "lg:pl-[var(--rail-width)]"}`}>
             <Topbar onMenuClick={() => setSidebarOpen(true)} onOpenSearch={() => setPaletteOpen(true)} />
+            {/* B10: says so when the API is waking up (free hosting sleeps) */}
+            <ServerWakeBanner />
             <main className="mx-auto w-full max-w-screen-2xl px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:py-8">
               {/* Keyed by route so each page gently fades in on navigation (opacity only, so fixed-position modals are unaffected) */}
               <div className="page-fade" key={pathname}>

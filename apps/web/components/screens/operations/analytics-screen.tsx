@@ -78,9 +78,9 @@ function AnalyticsContent() {
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow="Executive Institutional Reporting"
-        title="Programme Analytics"
-        description="Dynamic institutional metrics computed directly from learner workflow, allocations, and verified ledger events."
+        eyebrow="Analytics"
+        title="Programme analytics"
+        description="Totals for the whole programme, calculated from bids, allocations, deliveries and verified earnings. No individual student's money is shown."
       />
 
       {!user && !authLoading && (
@@ -104,46 +104,57 @@ function AnalyticsContent() {
       {/* Top Aggregate Key Metrics */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          detail="Allocated in active client work"
-          label="Placement Rate"
+          detail="Active students who have been allocated work"
+          label="Placement rate"
           trend="positive"
           accent="blue"
           icon={<IconUserCheck size={18} />}
           value={loading ? "…" : data ? `${data.placementRate}%` : "0%"}
         />
         <StatCard
-          detail="Submitted proposals accepted"
-          label="Proposal Win Rate"
+          detail="Submitted proposals that were approved"
+          label="Proposal win rate"
           trend="positive"
           accent="orange"
           icon={<IconProposals size={18} />}
           value={loading ? "…" : data ? `${data.proposalWinRate}%` : "0%"}
         />
+        {/* B6: real measurements only (no placeholder benchmarks) */}
         <StatCard
-          detail="Median client response SLA"
-          label="SLA Response Time"
+          detail={data?.averageResponseHours != null ? "Average time from a bid to allocation" : "Shown once work has been allocated"}
+          label="Time to allocate"
           accent="emerald"
           icon={<IconClock size={18} />}
-          value={
-            loading
-              ? "…"
-              : data?.averageResponseHours !== null && data?.averageResponseHours !== undefined
-              ? `${data.averageResponseHours}h`
-              : "N/A"
-          }
+          value={loading ? "…" : data?.averageResponseHours != null ? `${data.averageResponseHours}h` : "–"}
         />
         <StatCard
-          detail="Institutional benchmark: 4.5/5"
-          label="Learner Satisfaction"
+          detail={
+            data?.onTimeDeliveryRate != null
+              ? `${data.deliveriesConfirmed ?? 0} confirmed ${(data.deliveriesConfirmed ?? 0) === 1 ? "delivery" : "deliveries"}`
+              : "Shown after the first confirmed delivery"
+          }
+          label="On-time delivery"
           accent="amber"
           icon={<IconGraduationCap size={18} />}
-          value={
-            loading
-              ? "…"
-              : data?.learnerSatisfaction !== null && data?.learnerSatisfaction !== undefined
-              ? `${data.learnerSatisfaction}/5`
-              : "N/A"
-          }
+          value={loading ? "…" : data?.onTimeDeliveryRate != null ? `${data.onTimeDeliveryRate}%` : "–"}
+        />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard
+          detail="From an earning being sent to being decided"
+          label="Time to verify earnings"
+          accent="blue"
+          icon={<IconClock size={18} />}
+          value={loading ? "…" : data?.medianVerifyHours != null ? `${data.medianVerifyHours}h` : "–"}
+        />
+        <StatCard detail="Waiting for a verifier right now" label="Earnings waiting" accent="orange" icon={<IconProposals size={18} />} value={loading ? "…" : String(data?.earningsWaiting ?? 0)} />
+        <StatCard
+          detail="Live bids per opportunity that still takes bids"
+          label="Bids per open opportunity"
+          accent="emerald"
+          icon={<IconUserCheck size={18} />}
+          value={loading ? "…" : data?.bidsPerOpenOpportunity != null ? String(data.bidsPerOpenOpportunity) : "–"}
         />
       </div>
 
@@ -253,7 +264,7 @@ function AnalyticsContent() {
           </div>
 
           <div className="mt-6 rounded-xl border border-[#E6E6E6] bg-[#F7F7F6] p-3 text-xs leading-5 text-[#666D7A]">
-            Official tier progression is audited strictly through student training completion and verified earnings.
+            Official tiers are changed only by an Administrator. Training, CGPA, skills and on-time deliveries can lead to a tier suggestion.
           </div>
         </Card>
       </div>

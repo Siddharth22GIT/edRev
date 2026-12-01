@@ -19,6 +19,7 @@ import { formatDate } from "@/lib/format";
 import { currentStage, JourneyStepper, MountainProgress } from "@/components/student/journey";
 import { IconArrowRight, IconShield } from "@/components/ui/icons";
 import { RestrictedProfileNotice } from "./restricted-profile-notice";
+import { TrainingModules } from "@/components/students/training-modules";
 
 export function StudentDetailScreen({ id }: { id: string }) {
   const { user } = useAuth();
@@ -30,12 +31,10 @@ export function StudentDetailScreen({ id }: { id: string }) {
   const [selectedTier, setSelectedTier] = useState<Tier>("TIER_1");
   const [tierNotice, setTierNotice] = useState<{ msg: string; isError?: boolean } | null>(null);
   const [updatingTier, setUpdatingTier] = useState(false);
-  const [updatingModule, setUpdatingModule] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
 
   const isAdmin = can(user?.role, "TIER_UPDATE");
   const isOwnProfile = user?.role === "STUDENT" && (user.studentId || user.id) === id;
-  const canEditTraining = isOwnProfile || can(user?.role, "STUDENT_SUPERVISE");
 
   const loadReadinessData = async () => {
     try {
@@ -85,24 +84,6 @@ export function StudentDetailScreen({ id }: { id: string }) {
       setTierNotice({ msg: err.message || "Tier update failed.", isError: true });
     } finally {
       setUpdatingTier(false);
-    }
-  };
-
-  const handleModuleStatusToggle = async (moduleId: string, newStatus: "COMPLETED" | "IN_PROGRESS" | "NOT_STARTED") => {
-    setUpdatingModule(moduleId);
-    try {
-      const res = await apiFetch(`/students/${id}/training/${moduleId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: newStatus }),
-      });
-
-      if (res.ok) {
-        await loadReadinessData();
-      }
-    } catch {
-      // Ignore transient UI update failure
-    } finally {
-      setUpdatingModule(null);
     }
   };
 
@@ -270,57 +251,25 @@ export function StudentDetailScreen({ id }: { id: string }) {
           <div className="pt-4 border-t border-[#E6E6E6] space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-[#30343B] text-base">Training & Skill Progression</h3>
+                <h3 className="font-bold text-[#30343B] text-base">Training</h3>
                 <p className="text-xs text-[#666D7A]">
-                  Track student readiness across active curriculum modules.
+                  Modules assigned to {isOwnProfile ? "you" : "this student"}.
                 </p>
               </div>
-              <Badge tone="blue">{completedModules}/{totalModules} Completed</Badge>
+              <Badge tone="blue">{completedModules} of {totalModules} completed</Badge>
             </div>
 
             <div className="rounded-xl border border-[#E6E6E6] bg-[#FEF6EE] p-3.5 text-xs text-[#C27803] leading-relaxed">
-              <strong>Institutional Safeguard Note:</strong> Training module completion updates readiness scores, but does <strong>NOT</strong> automatically change the student's official tier. Official tier changes remain under Administrator control.
+              A module counts once a mentor confirms it. Training feeds tier <strong>suggestions</strong> only; the official tier is changed by an Administrator.
             </div>
 
-            {modules.length > 0 ? (
-              <div className="divide-y divide-[#E6E6E6] rounded-xl border border-[#E6E6E6] bg-white">
-                {modules.map((m: TrainingModule) => (
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-4 gap-3 transition hover:bg-[#F7F7F6]/50" key={m.id}>
-                    <div>
-                      <p className="font-bold text-[#30343B] text-sm">{m.title}</p>
-                      <p className="text-xs text-[#666D7A] mt-0.5">{m.description}</p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Badge tone={m.status === "COMPLETED" ? "green" : m.status === "IN_PROGRESS" ? "blue" : "slate"}>
-                        {m.status}
-                      </Badge>
-                      {canEditTraining && (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            className="px-2.5 py-1 text-xs font-bold rounded-lg bg-[#F7F7F6] hover:bg-emerald-100 hover:text-emerald-700 text-[#30343B] disabled:opacity-50 transition border border-[#E6E6E6]"
-                            disabled={updatingModule === m.id || m.status === "COMPLETED"}
-                            onClick={() => handleModuleStatusToggle(m.id, "COMPLETED")}
-                          >
-                            Complete
-                          </button>
-                          <button
-                            className="px-2.5 py-1 text-xs font-bold rounded-lg bg-[#F7F7F6] hover:bg-[#EFF6FC] hover:text-[#3978B8] text-[#30343B] disabled:opacity-50 transition border border-[#E6E6E6]"
-                            disabled={updatingModule === m.id || m.status === "IN_PROGRESS"}
-                            onClick={() => handleModuleStatusToggle(m.id, "IN_PROGRESS")}
-                          >
-                            In Progress
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-xl border border-[#E6E6E6] bg-[#F7F7F6] p-4 text-xs text-[#666D7A] text-center">
-                No training modules assigned.
-              </div>
-            )}
+            {/* A4: students ask, mentors confirm */}
+            <TrainingModules
+              modules={modules}
+              mode={isOwnProfile ? "student" : can(user?.role, "STUDENT_SUPERVISE") ? "mentor" : "view"}
+              onChanged={loadReadinessData}
+              studentId={id}
+            />
           </div>
         </Card>
 

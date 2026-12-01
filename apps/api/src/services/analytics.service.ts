@@ -3,6 +3,7 @@ import {
   academicSnapshots as mockAcademicSnapshots,
   analytics as mockAnalytics,
   dashboardMetrics as mockDashboardMetrics,
+  earnings as mockEarnings,
   proposals as mockProposals,
   settings as mockSettings,
   students as mockStudents,
@@ -141,27 +142,24 @@ export async function getAnalyticsService(): Promise<AnalyticsSnapshot> {
       : 0;
 
     // 4. Average response hours: calculate from real bid -> allocation duration
+    // D: one query for the matching bids instead of one query per allocation
     let averageResponseHours: number | null = null;
-    const allocationsList = await AllocationModel.find().lean();
+    const allocationsList = await AllocationModel.find({}, { opportunityId: 1, studentId: 1, allocatedAt: 1, status: 1, onTime: 1, deliveredAt: 1 }).lean<
+      Array<{ opportunityId: string; studentId: string; allocatedAt?: string; status?: string; onTime?: boolean; deliveredAt?: string }>
+    >();
     let totalResponseTimeMs = 0;
     let validResponseCount = 0;
-
+    const matchingBids = allocationsList.length
+      ? await BidModel.find({ opportunityId: { $in: allocationsList.map((a) => a.opportunityId) } }, { opportunityId: 1, studentId: 1, createdAt: 1 }).lean<Array<{ opportunityId: string; studentId: string; createdAt?: string }>>()
+      : [];
+    const bidAt = new Map(matchingBids.map((b) => [`${b.opportunityId}|${b.studentId}`, b.createdAt]));
     for (const alloc of allocationsList) {
-      if (alloc.allocatedAt) {
-        const allocTime = new Date(alloc.allocatedAt).getTime();
-        const matchingBid = await BidModel.findOne({
-          opportunityId: alloc.opportunityId,
-          studentId: alloc.studentId,
-        }).lean();
-
-        if (matchingBid && matchingBid.createdAt) {
-          const bidTime = new Date(matchingBid.createdAt).getTime();
-          const diffMs = allocTime - bidTime;
-          if (diffMs >= 0) {
-            totalResponseTimeMs += diffMs;
-            validResponseCount++;
-          }
-        }
+      const created = bidAt.get(`${alloc.opportunityId}|${alloc.studentId}`);
+      if (!alloc.allocatedAt || !created) continue;
+      const diffMs = new Date(alloc.allocatedAt).getTime() - new Date(created).getTime();
+      if (diffMs >= 0) {
+        totalResponseTimeMs += diffMs;
+        validResponseCount++;
       }
     }
 
@@ -177,11 +175,13 @@ export async function getAnalyticsService(): Promise<AnalyticsSnapshot> {
     const startDateStr = weekDays[0].dateStr;
     const endDateStr = weekDays[6].dateStr;
 
+    // D: read only this week's records (dates are ISO strings, so a string range works), and only the date fields
+    const inWeek = { $gte: startDateStr, $lte: `${endDateStr}T23:59:59.999Z` };
     const [bidsThisWeek, earningsThisWeek, allocationsThisWeek, proposalsThisWeek] = await Promise.all([
-      BidModel.find().lean(),
-      EarningsEntryModel.find().lean(),
-      AllocationModel.find().lean(),
-      ProposalModel.find().lean(),
+      BidModel.find({ createdAt: inWeek }, { createdAt: 1 }).lean<Array<{ createdAt?: string }>>(),
+      EarningsEntryModel.find({ $or: [{ createdAt: inWeek }, { earningDate: inWeek }] }, { createdAt: 1, earningDate: 1 }).lean<Array<{ createdAt?: string; earningDate?: string }>>(),
+      AllocationModel.find({ allocatedAt: inWeek }, { allocatedAt: 1 }).lean<Array<{ allocatedAt?: string }>>(),
+      ProposalModel.find({ submittedAt: inWeek }, { submittedAt: 1 }).lean<Array<{ submittedAt?: string; createdAt?: string }>>(),
     ]);
 
     const dayCounts: Record<string, number> = {};
@@ -208,6 +208,22 @@ export async function getAnalyticsService(): Promise<AnalyticsSnapshot> {
       value: dayCounts[d.dateStr] || 0,
     }));
 
+    // B6: real numbers instead of placeholders
+    const decided = await EarningsEntryModel.find({ verificationStatus: { $in: ["VERIFIED", "REJECTED"] }, verifiedAt: { $exists: true } }, { createdAt: 1, verifiedAt: 1 }).lean<
+      Array<{ createdAt: string; verifiedAt: string }>
+    >();
+    const verifyHours = decided
+      .map((e) => (new Date(e.verifiedAt).getTime() - new Date(e.createdAt).getTime()) / 3600000)
+      .filter((h) => Number.isFinite(h) && h >= 0)
+      .sort((a, b) => a - b);
+    const medianVerifyHours = verifyHours.length ? Number(verifyHours[Math.floor(verifyHours.length / 2)].toFixed(1)) : null;
+    const delivered = allocationsList.filter((a) => a.status === "COMPLETED" && a.deliveredAt);
+    const onTimeDeliveryRate = delivered.length ? Math.round((delivered.filter((a) => a.onTime).length / delivered.length) * 100) : null;
+    const earningsWaiting = await EarningsEntryModel.countDocuments({ verificationStatus: "PENDING" });
+    const openOpps = await OpportunityModel.find({ status: { $in: ["OPEN", "UNDER_REVIEW"] } }, { id: 1 }).lean<Array<{ id: string }>>();
+    const liveBids = openOpps.length ? await BidModel.countDocuments({ opportunityId: { $in: openOpps.map((o) => o.id) }, status: { $in: ["SUBMITTED", "SHORTLISTED"] } }) : 0;
+    const bidsPerOpenOpportunity = openOpps.length ? Number((liveBids / openOpps.length).toFixed(1)) : null;
+
     return {
       placementRate,
       proposalWinRate,
@@ -215,6 +231,11 @@ export async function getAnalyticsService(): Promise<AnalyticsSnapshot> {
       learnerSatisfaction,
       weeklyActivity,
       studentsByTier,
+      medianVerifyHours,
+      onTimeDeliveryRate,
+      deliveriesConfirmed: delivered.length,
+      earningsWaiting,
+      bidsPerOpenOpportunity,
     };
   }
 
@@ -222,6 +243,11 @@ export async function getAnalyticsService(): Promise<AnalyticsSnapshot> {
     ...mockAnalytics,
     averageResponseHours: null,
     learnerSatisfaction: null,
+    medianVerifyHours: null,
+    onTimeDeliveryRate: null,
+    deliveriesConfirmed: 0,
+    earningsWaiting: mockEarnings.filter((e) => e.verificationStatus === "PENDING").length,
+    bidsPerOpenOpportunity: null,
   };
 }
 
