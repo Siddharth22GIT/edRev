@@ -16,7 +16,7 @@ interface SlaBoard {
   overCap: Pick<WeeklyCheckin, "studentId" | "weekStart" | "totalHours" | "cap" | "source">[];
 }
 
-const URGENT = new Set(["OVERDUE", "AT_RISK", "SUBMITTED", "NOT_STARTED"]);
+const URGENT = new Set(["OVERDUE", "WAITING_DECISION", "AT_RISK", "SUBMITTED", "NOT_STARTED"]);
 
 /** G12: live projects that need someone: overdue, at risk, waiting for review, not kicked off, or asking for a change. */
 export function AtRiskProjectsCard() {

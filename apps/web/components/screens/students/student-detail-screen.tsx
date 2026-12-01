@@ -20,6 +20,7 @@ import { currentStage, JourneyStepper, MountainProgress } from "@/components/stu
 import { IconArrowRight, IconShield } from "@/components/ui/icons";
 import { RestrictedProfileNotice } from "./restricted-profile-notice";
 import { TrainingModules } from "@/components/students/training-modules";
+import { StudentHistoryCard } from "@/components/students/student-history-card";
 
 export function StudentDetailScreen({ id }: { id: string }) {
   const { user } = useAuth();
@@ -29,6 +30,7 @@ export function StudentDetailScreen({ id }: { id: string }) {
   const [loaded, setLoaded] = useState(false);
   const [accessDenied, setAccessDenied] = useState(false);
   const [selectedTier, setSelectedTier] = useState<Tier>("TIER_1");
+  const [tierReason, setTierReason] = useState("");
   const [tierNotice, setTierNotice] = useState<{ msg: string; isError?: boolean } | null>(null);
   const [updatingTier, setUpdatingTier] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
@@ -70,7 +72,7 @@ export function StudentDetailScreen({ id }: { id: string }) {
     try {
       const res = await apiFetch(`/students/${id}/tier`, {
         method: "PATCH",
-        body: JSON.stringify({ tier: selectedTier }),
+        body: JSON.stringify({ tier: selectedTier, reason: tierReason.trim() }),
       });
 
       const json = await res.json();
@@ -78,7 +80,8 @@ export function StudentDetailScreen({ id }: { id: string }) {
         throw new Error(json.message || "Failed to update official tier.");
       }
 
-      setTierNotice({ msg: `Official tier updated to ${selectedTier} successfully.` });
+      setTierNotice({ msg: json.message || "Official tier changed." });
+      setTierReason("");
       await loadReadinessData();
     } catch (err: any) {
       setTierNotice({ msg: err.message || "Tier update failed.", isError: true });
@@ -300,6 +303,22 @@ export function StudentDetailScreen({ id }: { id: string }) {
                     ))}
                   </select>
                 </div>
+                {/* C3: every official tier change records why; the student sees it */}
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A]" htmlFor="tierReason">
+                    Reason (the student sees it)
+                  </label>
+                  <textarea
+                    className="mt-1.5 w-full rounded-xl border border-[#E6E6E6] bg-white p-2.5 text-sm text-[#30343B] outline-none transition focus:border-[#3978B8] focus:ring-2 focus:ring-[#C2DCF2]"
+                    id="tierReason"
+                    maxLength={300}
+                    onChange={(e) => setTierReason(e.target.value)}
+                    placeholder="e.g. Official CGPA 9.1, training confirmed, strong mentor review"
+                    rows={2}
+                    value={tierReason}
+                  />
+                </div>
+
 
                 {tierNotice && (
                   <div className={`p-3 rounded-xl text-xs font-bold ${tierNotice.isError ? "bg-rose-50 border border-rose-200 text-rose-700" : "bg-emerald-50 border border-emerald-200 text-emerald-700"}`}>
@@ -307,8 +326,8 @@ export function StudentDetailScreen({ id }: { id: string }) {
                   </div>
                 )}
 
-                <Button variant="primary" className="w-full" disabled={updatingTier} type="submit">
-                  {updatingTier ? "Saving Tier..." : "Save Official Tier Change"}
+                <Button variant="primary" className="w-full" disabled={updatingTier || tierReason.trim().length < 5} type="submit">
+                  {updatingTier ? "Saving…" : "Change official tier"}
                 </Button>
               </form>
             ) : (
@@ -352,6 +371,7 @@ export function StudentDetailScreen({ id }: { id: string }) {
 
       {/* Phase 4: rules, overrides, attendance and compliance (staff; students use My safeguards) */}
       {user?.role !== "STUDENT" && <StudentSafeguardsPanel academic={readiness?.academic ?? null} onChanged={loadReadinessData} studentId={student.id} />}
+      {can(user?.role, "STUDENT_SUPERVISE") && <StudentHistoryCard studentId={student.id} />}
     </div>
   );
 }

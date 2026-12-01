@@ -15,6 +15,8 @@ const styles: Record<SlaState, { chip: string; icon: ReactNode }> = {
   COMPLETED_ON_TIME: { chip: "bg-emerald-50 text-emerald-800 ring-emerald-200", icon: <IconCheckCircle size={12} /> },
   COMPLETED_LATE: { chip: "bg-amber-50 text-amber-800 ring-amber-200", icon: <IconCheckCircle size={12} /> },
   CANCELLED: { chip: "bg-slate-100 text-slate-700 ring-slate-300", icon: <IconAlertTriangle size={12} /> },
+  // C5: an in-time request is waiting for staff: not the student's fault
+  WAITING_DECISION: { chip: "bg-violet-50 text-violet-800 ring-violet-200", icon: <IconClock size={12} /> },
 };
 
 export function SlaChip({ state, title }: { state: SlaState; title?: string }) {

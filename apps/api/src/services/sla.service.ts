@@ -509,7 +509,7 @@ export async function cancelAllocationService(opportunityId: string, actor: Acto
 
 /* ---------------- board (G12) ---------------- */
 
-const BOARD_ORDER: SlaState[] = ["OVERDUE", "AT_RISK", "SUBMITTED", "PAUSED", "NOT_STARTED", "ON_TRACK"];
+const BOARD_ORDER: SlaState[] = ["OVERDUE", "WAITING_DECISION", "AT_RISK", "SUBMITTED", "PAUSED", "NOT_STARTED", "ON_TRACK"];
 
 export interface SlaBoard {
   items: SlaBoardItem[];

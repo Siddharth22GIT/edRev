@@ -60,7 +60,7 @@ export interface HandBackRequest {
   reason: string;
 }
 
-export type SlaState = "NOT_STARTED" | "ON_TRACK" | "AT_RISK" | "OVERDUE" | "PAUSED" | "SUBMITTED" | "COMPLETED_ON_TIME" | "COMPLETED_LATE" | "CANCELLED";
+export type SlaState = "NOT_STARTED" | "ON_TRACK" | "AT_RISK" | "OVERDUE" | "PAUSED" | "SUBMITTED" | "COMPLETED_ON_TIME" | "COMPLETED_LATE" | "CANCELLED" | "WAITING_DECISION";
 
 export const SLA_STATE_LABELS: Record<SlaState, string> = {
   NOT_STARTED: "Not started",
@@ -72,7 +72,22 @@ export const SLA_STATE_LABELS: Record<SlaState, string> = {
   COMPLETED_ON_TIME: "Delivered on time",
   COMPLETED_LATE: "Delivered late",
   CANCELLED: "Cancelled",
+  WAITING_DECISION: "Waiting for a decision",
 };
+
+/**
+ * C5 (R-12): the student asked in time (before the deadline) for an extension or to hand the work back, and staff
+ * haven't decided yet. Until they do, the passed deadline isn't the student's fault: no "overdue", no overdue
+ * reminder and no cool-down. Returns the request's kind, or null.
+ */
+export function waitingForDecision(allocation: Pick<AllocationSlaFields, "extensions" | "handBack"> & { slaDeadline?: string }): "extension" | "hand-back" | null {
+  if (!allocation.slaDeadline) return null;
+  const due = new Date(allocation.slaDeadline).getTime();
+  const inTime = (at: string) => new Date(at).getTime() <= due;
+  if ((allocation.extensions ?? []).some((e) => e.status === "PENDING" && inTime(e.requestedAt))) return "extension";
+  if (allocation.handBack && inTime(allocation.handBack.requestedAt)) return "hand-back";
+  return null;
+}
 
 /** G9: the computed SLA picture of one allocation. */
 export interface SlaView {
@@ -171,6 +186,12 @@ export function computeSla(allocation: Allocation & AllocationSlaFields, now: Da
   if (openPause) return view("PAUSED", [`Paused: ${openPause.reason}`]);
 
   if (due && now.getTime() > due.getTime()) {
+    const waiting = waitingForDecision(allocation);
+    if (waiting) {
+      return view("WAITING_DECISION", [
+        waiting === "extension" ? "An extension was asked for before the deadline; staff haven't decided yet." : "The student asked to hand the work back before the deadline; staff haven't decided yet.",
+      ]);
+    }
     const days = Math.floor((now.getTime() - due.getTime()) / DAY_MS);
     return view("OVERDUE", [days >= 1 ? `Overdue by ${days} day${days === 1 ? "" : "s"}.` : "The deadline has passed."]);
   }

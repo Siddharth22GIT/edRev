@@ -22,11 +22,12 @@ const field =
 export function AccountSettingsScreen() {
   return (
     <div className="space-y-7">
-      <PageHeader eyebrow="Your account" title="Account Settings" description="Your sign-in, password and personal app preferences." />
+      <PageHeader eyebrow="Your account" title="Account settings" description="Your sign-in, password and personal app preferences." />
       <div className="grid max-w-5xl gap-6 lg:grid-cols-2">
         <AccountCard />
         <PreferencesCard />
         <PasswordCard />
+        <SessionsCard />
       </div>
     </div>
   );
@@ -191,6 +192,55 @@ function PasswordCard() {
           </Button>
         </div>
       </form>
+    </Card>
+  );
+}
+
+/** C7 (R-21): end every session of this account, on every device (this one too). */
+function SessionsCard() {
+  const { apiFetch } = useApi();
+  const { logout } = useAuth();
+  const { toast } = useToast();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const endAll = async () => {
+    setBusy(true);
+    try {
+      const res = await apiFetch("/auth/sessions/end-all", { method: "POST" });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(json?.message || "Couldn't sign out everywhere.");
+      toast(json?.message || "Signed out of every device.");
+      logout();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Couldn't sign out everywhere.", "error");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card className="p-6 lg:col-span-2">
+      <h2 className="font-bold text-[#30343B]">Signed-in devices</h2>
+      <p className="mt-1 text-sm text-[#666D7A]">
+        Used a shared or lab computer, or lost a phone? Sign out everywhere: every device that is signed in to your account, this one included, has to sign in
+        again.
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {confirming ? (
+          <>
+            <Button disabled={busy} onClick={endAll} variant="destructive">
+              {busy ? "Signing out…" : "Yes, sign out everywhere"}
+            </Button>
+            <Button disabled={busy} onClick={() => setConfirming(false)} variant="ghost">
+              Cancel
+            </Button>
+          </>
+        ) : (
+          <Button onClick={() => setConfirming(true)} variant="secondary">
+            Sign out of all devices
+          </Button>
+        )}
+      </div>
     </Card>
   );
 }

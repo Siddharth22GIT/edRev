@@ -1,4 +1,5 @@
 import {
+  waitingForDecision,
   addDaysYmd,
   cooldownUntil,
   evaluateSafeguards,
@@ -75,7 +76,8 @@ function overdueMoments(allocations: Allocation[], now: Date): string[] {
   const moments: string[] = [];
   for (const a of allocations) {
     if (a.status === "COMPLETED" && a.onTime === false) moments.push(a.slaDeadline || a.deliveredAt || a.allocatedAt);
-    else if (isLive(a) && !isPaused(a) && a.slaDeadline && new Date(a.slaDeadline).getTime() < now.getTime()) moments.push(a.slaDeadline);
+    // C5: a deadline that passed while an in-time extension or hand-back waits for staff doesn't count
+    else if (isLive(a) && !isPaused(a) && a.slaDeadline && new Date(a.slaDeadline).getTime() < now.getTime() && !waitingForDecision(a)) moments.push(a.slaDeadline);
   }
   return moments;
 }

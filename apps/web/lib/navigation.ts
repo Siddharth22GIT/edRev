@@ -1,6 +1,7 @@
 import { can, type Role } from "@edurev/types";
 import {
   IconAnalytics,
+  IconClock,
   IconDashboard,
   IconEarnings,
   IconMessage,
@@ -35,6 +36,8 @@ export const navigation: NavigationItem[] = [
   { href: "/proposals", label: "Proposals", icon: IconProposals },
   { href: "/safeguards", label: "Safeguards", icon: IconSafeguards },
   { href: "/analytics", label: "Analytics", icon: IconAnalytics, visibleTo: (role) => can(role, "ANALYTICS_VIEW") },
+  // E1: who changed what, when and why
+  { href: "/activity", label: "Activity log", icon: IconClock, visibleTo: (role) => can(role, "ACTIVITY_VIEW") },
 ];
 
 export function navigationFor(role: Role | undefined): NavigationItem[] {
