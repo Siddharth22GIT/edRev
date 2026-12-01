@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { FileDrop } from "@/components/ui/file-drop";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { RecommendationsPanel } from "./recommendations-panel";
 import Link from "next/link";
 import { can, type Allocation, type Bid, type Opportunity, type SlaView } from "@edurev/types";
@@ -454,14 +455,14 @@ export function BidDesk({ opportunity }: { opportunity: Opportunity }) {
             </div>
             {/* Phase 4 (G9): the computed SLA (from the API) when present, else the stored status */}
             <Badge tone={allocation.sla?.state === "OVERDUE" || allocation.slaStatus === "OVERDUE" ? "red" : allocation.sla?.state === "AT_RISK" || allocation.slaStatus === "AT_RISK" ? "amber" : "green"}>
-              SLA Status: {allocation.sla?.label ?? (allocation.slaStatus || "ACTIVE")}
+              {allocation.sla?.label ?? "Active"}
             </Badge>
           </div>
 
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
             <div className="rounded-xl border border-[#C2DCF2]/50 bg-white/70 p-3">
-              <span className="block text-[#666D7A] font-medium">Assigned Student</span>
-              <span className="mt-0.5 block font-bold text-[#30343B] text-sm">{allocation.studentId}</span>
+              <span className="block text-[#666D7A] font-medium">Assigned student</span>
+              <span className="mt-0.5 block font-bold text-[#30343B] text-sm">{bids.find((x) => x.studentId === allocation.studentId)?.studentName ?? allocation.studentId}</span>
             </div>
             <div className="rounded-xl border border-[#C2DCF2]/50 bg-white/70 p-3">
               <span className="block text-[#666D7A] font-medium">Allocated By</span>
@@ -716,11 +717,11 @@ export function BidDesk({ opportunity }: { opportunity: Opportunity }) {
                   <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between transition hover:bg-[#F7F7F6]/50" key={b.id}>
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-[#30343B]">{b.studentId}</span>
-                        <Badge tone={bidTone(b.status)}>{b.status}</Badge>
+                        <span className="font-bold text-[#30343B]">{b.studentName ?? b.studentId}</span>
+                        <StatusBadge status={b.status} />
                         {b.proposalPdfUrl && (
                           <span className="inline-flex items-center gap-1 rounded-md bg-[#FEF6EE] px-2 py-0.5 text-xs font-bold text-[#C27803] border border-[#F2A65A]/40">
-                            📄 Proposal Document Attached
+                            📄 Proposal attached
                           </span>
                         )}
                       </div>
@@ -743,7 +744,7 @@ export function BidDesk({ opportunity }: { opportunity: Opportunity }) {
                     {reassigningTo === b.studentId ? (
                       <div className="flex w-full shrink-0 flex-col gap-2 sm:w-80">
                         <label className="text-xs font-bold text-[#30343B]" htmlFor={`reassign-${b.id}`}>
-                          Why move the work to {b.studentId}?
+                          Why move the work to {b.studentName ?? b.studentId}?
                         </label>
                         <input
                           id={`reassign-${b.id}`}
@@ -769,7 +770,7 @@ export function BidDesk({ opportunity }: { opportunity: Opportunity }) {
                         className="text-xs"
                         onClick={() => setReviewingBid(b)}
                       >
-                        Review Proposal & Allocate →
+                        Review and allocate →
                       </Button>
                       {canReassign && allocation && !["COMPLETED", "CANCELLED"].includes(allocation.status) && b.studentId !== allocation.studentId && b.status !== "WITHDRAWN" && (
                         <Button
@@ -792,7 +793,7 @@ export function BidDesk({ opportunity }: { opportunity: Opportunity }) {
                           onClick={() => allocate(b.studentId)}
                         >
                           <IconUserCheck size={14} />
-                          <span>{state === "loading" ? "Processing…" : "Quick Allocate"}</span>
+                          <span>{state === "loading" ? "Processing…" : "Allocate"}</span>
                         </Button>
                       )}
                     </div>
@@ -816,7 +817,7 @@ export function BidDesk({ opportunity }: { opportunity: Opportunity }) {
             <div className="flex items-start justify-between border-b border-[#E6E6E6] pb-4">
               <div>
                 <span className="text-xs font-bold uppercase tracking-wider text-[#3978B8]">Institutional Review & Allocation Desk</span>
-                <h2 className="text-xl font-bold text-[#30343B] mt-0.5">Review Student Proposal: {reviewingBid.studentId}</h2>
+                <h2 className="text-xl font-bold text-[#30343B] mt-0.5">Proposal from {reviewingBid.studentName ?? reviewingBid.studentId}</h2>
                 <p className="text-xs text-[#666D7A]">Opportunity: {opportunity.project} ({opportunity.id})</p>
               </div>
               <button

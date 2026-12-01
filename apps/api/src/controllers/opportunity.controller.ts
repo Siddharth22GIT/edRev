@@ -24,6 +24,9 @@ import { dateInTimeZone, deadlineInstant, getInstitutionTimeZone } from "../util
 import { ownStudentId } from "../middleware/auth.middleware.js";
 import { proposalPdfProblem } from "../utils/uploads.js";
 import { recommendationsService } from "../services/recommend.service.js";
+import { findStudent } from "../services/workload.js";
+
+const getStudentNameService = async (id: string) => (await findStudent(id))?.name ?? null;
 
 const errorResponse = (res: Response, message: string, status = 400) =>
   res.status(status).json({ message });
@@ -75,7 +78,7 @@ export async function getBidsForOpportunityHandler(req: Request, res: Response):
     }
     const bids = await getBidsForOpportunityService(id);
     // Reviewers see every bid; a student only sees their own bid on the opportunity
-    const visible = can(req.user?.role, "BID_REVIEW") ? bids : bids.filter((b) => b.studentId === ownStudentId(req.user));
+    const visible = can(req.user?.role, "BID_REVIEW") ? await withBidderNames(bids) : bids.filter((b) => b.studentId === ownStudentId(req.user));
     res.json({ data: visible });
   } catch (err: any) {
     errorResponse(res, err.message || "Failed to fetch bids.", 500);
@@ -181,6 +184,17 @@ export async function closeOpportunityHandler(req: Request, res: Response): Prom
   } catch (err: any) {
     errorResponse(res, err.message || "Couldn't close the opportunity.", err.statusCode || 400);
   }
+}
+
+/** B2: reviewers see the bidder's name instead of an id like "stu-202" (one lookup for the whole list). */
+async function withBidderNames<T extends { studentId: string }>(bids: T[]): Promise<Array<T & { studentName?: string }>> {
+  const ids = [...new Set(bids.map((b) => b.studentId))];
+  const names = new Map<string, string>();
+  for (const id of ids) {
+    const st = await getStudentNameService(id);
+    if (st) names.set(id, st);
+  }
+  return bids.map((b) => ({ ...b, studentName: names.get(b.studentId) }));
 }
 
 export async function getBidProposalDocumentHandler(req: Request, res: Response): Promise<void> {
