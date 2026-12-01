@@ -2,6 +2,18 @@
 
 **Next:** fix the project review findings below (R-01 first), then Phase 5 (polish) in `docs/improvement-plan.md`. Phase 4 is on `main` and GitHub. Email codes are merged into `main` and pushed (23 Nov 2026); real emails tested with the Gmail App password.
 
+## Phase 1–4 improvements: in progress on branch `improvements/phase-1-4` (paused 1 Dec 2026)
+
+From the 30 Nov audit. `main` is untouched; nothing on this branch is pushed or live yet. All checks pass at `bb7a891` (typecheck, 265 API tests in MongoDB and demo mode).
+
+**Done (7 commits):** CI workflow; A1 no demo accounts/demo password on production (`SEED_DEMO_DATA`, `ALLOW_DEMO_LOGINS`, `npm run create-admin` / `set-password`); A9 login timing; A2 earnings currencies + institution exchange rates (Settings card, `GET /earnings/rates`, rate correction by verifier); A6 rejected earning can be resubmitted (index migration); C6 reopen a decided earning; rebuilt earnings screen (names not ids, "Paid on" date, FileDrop); A3 opportunity checks + no bids after the client deadline; A8 allocation privacy; C1 edit/close opportunity (API + UI); C2 winner is messaged on allocate/reassign; C8 404 for bids of a missing opportunity; B1 demo dates relative to today + `npm run refresh-demo`; A5 no demo records in real lists; B7 opportunity facts; bid desk wording + PDF picker; students list search, earnings only for roles allowed; StatusBadge readable everywhere; A10 sign-up approve/reject claim; A4 mentor confirms training.
+
+**Left:** web side of A4 (Confirm / Send back buttons, "waiting for mentor" for students); B10 "waking up the server" banner; B2/B9 remaining wording (journey step, analytics text); B3 overflow check; B4 404/error pages; B5 page titles; B6 analytics real metrics; C2 messages for earning and tier decisions; C3 tier change reason + history; C5 pending extension/hand-back protection + staff alerts; C7 sign out everywhere; C9 students read only public settings; Phase 4 (E1 activity log, E2 smart allocation, E3 notification centre, E4 earnings fraud checks, E6 status page, E5 dean export); docs/modules + edge-cases for everything; screenshots; web build.
+
+**Left for teammates (not on this branch):** R-01 estimated hours on create (Aryan), R-04 earning date check (Siddharth), R-20 trust proxy (Abhinav, branch `abhinav/trust-proxy`). Merge their PRs into `main` first, then merge `main` into this branch (the opportunity form was rebuilt, so Aryan's field moves into `components/opportunities/opportunity-form.tsx`).
+
+**After merging this branch:** live logins with `Password123!` stop working unless `ALLOW_DEMO_LOGINS=true` is set on Render; run `npm run refresh-demo -- --confirm` against Atlas for current demo dates.
+
 ## Sign-up details: course, program and year of study (30 Nov 2026)
 
 The sign-up form no longer uses fixed drop-downs. An Administrator edits the course → program list on `/settings` ("Courses and programs for sign-up"). Students pick or type their course and program (anything not listed is tagged "Check course / program" for the coordinator), and give the **year they joined** (+ lateral entry); the year of study is calculated and updates itself every July. Coordinators can "Edit details" before approving; an Administrator can also add the corrected values to the list. Full rules, API and edge cases SD-01..SD-17 in `docs/modules/signup-details.md` and `docs/edge-cases.md`. 17 new tests (`signup-details.test.ts`). Nothing to set up on Render: the default list is used until an Administrator saves one.
