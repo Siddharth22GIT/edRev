@@ -2,17 +2,18 @@
 
 **Next:** fix the project review findings below (R-01 first), then Phase 5 (polish) in `docs/improvement-plan.md`. Phase 4 is on `main` and GitHub. Email codes are merged into `main` and pushed (23 Nov 2026); real emails tested with the Gmail App password.
 
-## Phase 1–4 improvements: in progress on branch `improvements/phase-1-4` (paused 1 Dec 2026)
+## Phase 1–4 improvements: done on branch `improvements/phase-1-4` (2 Dec 2026, not merged)
 
-From the 30 Nov audit. `main` is untouched; nothing on this branch is pushed or live yet. All checks pass at `bb7a891` (typecheck, 265 API tests in MongoDB and demo mode).
+From the 30 Nov audit. `main` and the live site are untouched until this branch is merged. All checks pass (typecheck, 288 API tests in MongoDB and demo mode, web build); screenshots checked as student, coordinator, faculty, Administrator and Dean.
 
-**Done (7 commits):** CI workflow; A1 no demo accounts/demo password on production (`SEED_DEMO_DATA`, `ALLOW_DEMO_LOGINS`, `npm run create-admin` / `set-password`); A9 login timing; A2 earnings currencies + institution exchange rates (Settings card, `GET /earnings/rates`, rate correction by verifier); A6 rejected earning can be resubmitted (index migration); C6 reopen a decided earning; rebuilt earnings screen (names not ids, "Paid on" date, FileDrop); A3 opportunity checks + no bids after the client deadline; A8 allocation privacy; C1 edit/close opportunity (API + UI); C2 winner is messaged on allocate/reassign; C8 404 for bids of a missing opportunity; B1 demo dates relative to today + `npm run refresh-demo`; A5 no demo records in real lists; B7 opportunity facts; bid desk wording + PDF picker; students list search, earnings only for roles allowed; StatusBadge readable everywhere; A10 sign-up approve/reject claim; A4 mentor confirms training.
+**Phase 1:** CI workflow; no demo accounts / demo password on production (`SEED_DEMO_DATA`, `ALLOW_DEMO_LOGINS`, `create-admin`, `set-password`); login timing; earnings currencies + institution rates + limits; resubmit after rejection; opportunity checks + no bids after the deadline; allocation privacy; sign-up decision claim; mentor-confirmed training.
+**Phase 2:** relative demo dates + `refresh-demo`; real data only; opportunity facts; plain wording and readable statuses; FileDrop; earnings screen rebuilt; real analytics; 404/error pages; page titles; "waking up the server" banner.
+**Phase 3:** edit/close opportunities; messages for allocation, earning and tier decisions; tier change reason + history; reopen earnings; WAITING_DECISION (pending extension/hand-back); sign out everywhere; settings privacy.
+**Phase 4:** activity log (+ CSV, student history); suggested order of bidders; notification centre; earnings fraud flags; programme report (small groups hidden); system status.
 
-**Left:** web side of A4 (Confirm / Send back buttons, "waiting for mentor" for students); B10 "waking up the server" banner; B2/B9 remaining wording (journey step, analytics text); B3 overflow check; B4 404/error pages; B5 page titles; B6 analytics real metrics; C2 messages for earning and tier decisions; C3 tier change reason + history; C5 pending extension/hand-back protection + staff alerts; C7 sign out everywhere; C9 students read only public settings; Phase 4 (E1 activity log, E2 smart allocation, E3 notification centre, E4 earnings fraud checks, E6 status page, E5 dean export); docs/modules + edge-cases for everything; screenshots; web build.
+**Left for teammates:** R-01 (Aryan), R-04 date check (Siddharth), R-20 trust proxy (Abhinav). Merge their PRs into `main` first, then `main` into this branch (Aryan's hours field moves into `components/opportunities/opportunity-form.tsx`).
 
-**Left for teammates (not on this branch):** R-01 estimated hours on create (Aryan), R-04 earning date check (Siddharth), R-20 trust proxy (Abhinav, branch `abhinav/trust-proxy`). Merge their PRs into `main` first, then merge `main` into this branch (the opportunity form was rebuilt, so Aryan's field moves into `components/opportunities/opportunity-form.tsx`).
-
-**After merging this branch:** live logins with `Password123!` stop working unless `ALLOW_DEMO_LOGINS=true` is set on Render; run `npm run refresh-demo -- --confirm` against Atlas for current demo dates.
+**After merging:** set `ALLOW_DEMO_LOGINS=true` on Render if the live demo should keep the shared password (otherwise create a real Administrator with `npm run create-admin`); run `npm run refresh-demo -- --confirm` against Atlas; turn on branch protection for `main`.
 
 ## Sign-up details: course, program and year of study (30 Nov 2026)
 
