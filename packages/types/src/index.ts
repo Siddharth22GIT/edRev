@@ -109,5 +109,6 @@ export * from "./match";
 export * from "./signup-catalog";
 export * from "./earnings-rules";
 export * from "./activity";
+export * from "./recommend";
 import type { SignupCatalog } from "./signup-catalog";
 

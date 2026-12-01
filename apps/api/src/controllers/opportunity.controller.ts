@@ -23,6 +23,7 @@ const TIERS: Tier[] = ["TIER_1", "TIER_2", "TIER_3", "TIER_4"];
 import { dateInTimeZone, deadlineInstant, getInstitutionTimeZone } from "../utils/time.js";
 import { ownStudentId } from "../middleware/auth.middleware.js";
 import { proposalPdfProblem } from "../utils/uploads.js";
+import { recommendationsService } from "../services/recommend.service.js";
 
 const errorResponse = (res: Response, message: string, status = 400) =>
   res.status(status).json({ message });
@@ -423,5 +424,19 @@ export async function reassignAllocationHandler(req: Request, res: Response): Pr
     res.json({ data: allocation });
   } catch (err: any) {
     errorResponse(res, err.message || "Unable to reassign.", err.statusCode || 400);
+  }
+}
+
+/** E2: GET /opportunities/:id/recommendations: bidders ranked with reasons (staff who allocate). Suggests only. */
+export async function recommendationsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await recommendationsService(getParam(req.params.id));
+    if (!data) {
+      errorResponse(res, "Opportunity not found.", 404);
+      return;
+    }
+    res.json({ data });
+  } catch (err: any) {
+    errorResponse(res, err.message || "Couldn't rank the bids.", 500);
   }
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { FileDrop } from "@/components/ui/file-drop";
+import { RecommendationsPanel } from "./recommendations-panel";
 import Link from "next/link";
 import { can, type Allocation, type Bid, type Opportunity, type SlaView } from "@edurev/types";
 import { Badge } from "@/components/ui/badge";
@@ -704,6 +705,10 @@ export function BidDesk({ opportunity }: { opportunity: Opportunity }) {
         ) : (
           /* ANALYST / ADMIN BID REVIEW & ALLOCATION BOARD */
           <div className="mt-6 space-y-4">
+            {/* E2: ranked bidders with reasons, for staff who allocate, while the work still takes bids */}
+            {can(role, "OPPORTUNITY_ALLOCATE") && (opportunity.status === "OPEN" || opportunity.status === "UNDER_REVIEW") && (
+              <RecommendationsPanel bidCount={bids.filter((b) => b.status === "SUBMITTED" || b.status === "SHORTLISTED").length} opportunityId={opportunity.id} />
+            )}
             <h3 className="font-bold text-[#30343B] text-base">Bids received ({bids.length})</h3>
             {bids.length ? (
               <div className="divide-y divide-[#E6E6E6] rounded-xl border border-[#E6E6E6] bg-white">

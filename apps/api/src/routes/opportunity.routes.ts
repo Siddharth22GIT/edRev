@@ -9,6 +9,7 @@ import {
   getOpportunitiesHandler,
   getOpportunityByIdHandler,
   reassignAllocationHandler,
+  recommendationsHandler,
   submitBidHandler,
   updateMyBidHandler,
   updateOpportunityHandler,
@@ -60,6 +61,8 @@ router.post(
 router.get("/:id", authenticate, getOpportunityByIdHandler);
 // Staff see every bid; students only their own (scoped in the handlers)
 router.get("/:id/bids", authenticate, getBidsForOpportunityHandler);
+// E2: ranked bidders with reasons, for staff who allocate (suggests only; staff decide)
+router.get("/:id/recommendations", authenticate, requirePermission("OPPORTUNITY_ALLOCATE"), recommendationsHandler);
 router.get("/:id/bids/:bidId/proposal", authenticate, getBidProposalDocumentHandler);
 router.get("/:id/allocation", authenticate, getAllocationForOpportunityHandler);
 
