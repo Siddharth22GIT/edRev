@@ -268,6 +268,10 @@ const trainingModuleSchema = new Schema<TrainingModuleDocument>(
     description: { type: String, required: true },
     status: { type: String, enum: ["COMPLETED", "IN_PROGRESS", "NOT_STARTED"], required: true },
     completionPercentage: { type: Number, required: true },
+    // A4: students ask, a mentor confirms (only confirmed modules count toward tier suggestions)
+    completionRequestedAt: { type: String },
+    confirmedBy: { type: String },
+    confirmedAt: { type: String },
   },
   { timestamps: true }
 );

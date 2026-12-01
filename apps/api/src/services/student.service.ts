@@ -71,45 +71,70 @@ export async function getStudentTrainingService(id: string): Promise<TrainingMod
   return mockTrainingModules[id] ?? [];
 }
 
+/** A4: what a training change did, so the screen can say "sent to your mentor" instead of "completed". */
+export type TrainingOutcome = "UPDATED" | "COMPLETION_REQUESTED" | "CONFIRMED" | "SENT_BACK";
+
+/**
+ * A4 (R-03): a student may move their own module to NOT_STARTED / IN_PROGRESS and *ask* for completion; only a
+ * mentor (STUDENT_SUPERVISE) marks it COMPLETED (recording who and when). Training % (and so tier suggestions) counts
+ * COMPLETED modules only. Modules completed before this change keep counting. Progress is recalculated in one update.
+ */
 export async function updateTrainingModuleStatusService(
   studentId: string,
   moduleId: string,
-  status: "COMPLETED" | "IN_PROGRESS" | "NOT_STARTED"
-): Promise<TrainingModule[]> {
+  status: "COMPLETED" | "IN_PROGRESS" | "NOT_STARTED",
+  actor: { name: string; supervisor: boolean } = { name: "Staff", supervisor: true }
+): Promise<{ modules: TrainingModule[]; outcome: TrainingOutcome }> {
+  const now = new Date().toISOString();
+  const current = isDbConnected()
+    ? await TrainingModuleModel.findOne({ studentId, id: moduleId }).lean<TrainingModule>()
+    : (mockTrainingModules[studentId] || []).find((x) => x.id === moduleId) ?? null;
+  if (!current) {
+    const err: any = new Error("Training module not found.");
+    err.statusCode = 404;
+    throw err;
+  }
+
+  let set: Partial<TrainingModule>;
+  let unset: Array<keyof TrainingModule> = [];
+  let outcome: TrainingOutcome = "UPDATED";
+  if (status === "COMPLETED" && !actor.supervisor) {
+    if (current.status === "COMPLETED") return { modules: await getStudentTrainingService(studentId), outcome: "UPDATED" };
+    // A student's "complete" is a request; it doesn't count until a mentor confirms
+    set = { status: "IN_PROGRESS", completionPercentage: Math.max(current.completionPercentage, 50), completionRequestedAt: now };
+    outcome = "COMPLETION_REQUESTED";
+  } else if (status === "COMPLETED") {
+    set = { status: "COMPLETED", completionPercentage: 100, confirmedBy: actor.name, confirmedAt: now };
+    unset = ["completionRequestedAt"];
+    outcome = "CONFIRMED";
+  } else {
+    set = { status, completionPercentage: status === "IN_PROGRESS" ? Math.min(Math.max(current.completionPercentage, 50), 90) : 0 };
+    unset = ["completionRequestedAt", "confirmedBy", "confirmedAt"];
+    if (actor.supervisor && current.completionRequestedAt) outcome = "SENT_BACK";
+  }
+
   if (isDbConnected()) {
-    const module = await TrainingModuleModel.findOne({ studentId, id: moduleId });
-    if (!module) {
-      const err: any = new Error("Training module not found.");
-      err.statusCode = 404;
-      throw err;
-    }
-
-    module.status = status;
-    module.completionPercentage = status === "COMPLETED" ? 100 : status === "IN_PROGRESS" ? 50 : 0;
-    await module.save();
-
-    // Recalculate student training progress (supporting info only; does NOT change official tier)
-    const allModules = await TrainingModuleModel.find({ studentId });
-    const completedCount = allModules.filter((m) => m.status === "COMPLETED").length;
-    const progressPct = allModules.length > 0 ? Math.round((completedCount / allModules.length) * 100) : 0;
-
-    const student = await StudentModel.findOne({ id: studentId });
+    await TrainingModuleModel.updateOne({ studentId, id: moduleId }, { $set: set, ...(unset.length ? { $unset: Object.fromEntries(unset.map((k) => [k, 1])) } : {}) });
+    // Supporting info only (never changes the official tier): COMPLETED ÷ all modules, saved in one update
+    const [counts] = await TrainingModuleModel.aggregate<{ total: number; done: number }>([
+      { $match: { studentId } },
+      { $group: { _id: null, total: { $sum: 1 }, done: { $sum: { $cond: [{ $eq: ["$status", "COMPLETED"] }, 1, 0] } } } },
+    ]);
+    const pct = counts?.total ? Math.round((counts.done / counts.total) * 100) : 0;
+    await StudentModel.updateOne({ id: studentId }, { $set: { trainingProgress: pct, progress: pct } });
+  } else {
+    const m = current as TrainingModule;
+    Object.assign(m, set);
+    for (const k of unset) delete m[k];
+    const modules = mockTrainingModules[studentId] || [];
+    const pct = modules.length ? Math.round((modules.filter((x) => x.status === "COMPLETED").length / modules.length) * 100) : 0;
+    const student = mockStudents.find((st) => st.id === studentId);
     if (student) {
-      student.trainingProgress = progressPct;
-      student.progress = progressPct;
-      await student.save();
+      student.trainingProgress = pct;
+      student.progress = pct;
     }
-
-    return allModules.map((item) => stripMongoFields<TrainingModule>(item.toObject()));
   }
-
-  const modules = mockTrainingModules[studentId] || [];
-  const m = modules.find((x) => x.id === moduleId);
-  if (m) {
-    m.status = status;
-    m.completionPercentage = status === "COMPLETED" ? 100 : status === "IN_PROGRESS" ? 50 : 0;
-  }
-  return modules;
+  return { modules: await getStudentTrainingService(studentId), outcome };
 }
 
 export interface StudentReadinessSummary {

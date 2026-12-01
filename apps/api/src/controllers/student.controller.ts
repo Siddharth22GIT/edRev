@@ -10,7 +10,7 @@ import {
   updateStudentTierService,
   updateTrainingModuleStatusService,
 } from "../services/student.service.js";
-import type { StudentProfileUpdate } from "@edurev/types";
+import { can, type StudentProfileUpdate } from "@edurev/types";
 import { ownStudentId } from "../middleware/auth.middleware.js";
 import { reviewTier } from "./delivery.controller.js";
 
@@ -94,9 +94,17 @@ export async function updateTrainingModuleStatusHandler(req: Request, res: Respo
   }
 
   try {
-    const data = await updateTrainingModuleStatusService(studentId, moduleId, status);
+    // A4: only a mentor (STUDENT_SUPERVISE) confirms completion; a student's "complete" is a request
+    const supervisor = can(req.user?.role, "STUDENT_SUPERVISE");
+    const { modules: data, outcome } = await updateTrainingModuleStatusService(studentId, moduleId, status, { name: req.user?.name || "Staff", supervisor });
     const tierReview = await reviewTier(studentId);
-    res.json({ data, tierReview, message: `Training module ${moduleId} status updated to ${status}.` });
+    const messages: Record<string, string> = {
+      COMPLETION_REQUESTED: "Sent to your mentor to confirm. It counts toward your training once they do.",
+      CONFIRMED: "Completion confirmed.",
+      SENT_BACK: "Sent back to the student as in progress.",
+      UPDATED: "Training updated.",
+    };
+    res.json({ data, outcome, tierReview, message: messages[outcome] });
   } catch (err: any) {
     const statusCode = err.statusCode || 400;
     errorResponse(res, err.message || "Failed to update training module status.", statusCode);
