@@ -7,6 +7,49 @@ import {
 import { isDbConnected } from "../config/db.js";
 import { EarningsEntryModel, PlatformAccountModel, StudentModel } from "../models/index.js";
 import { getSettingsService } from "./analytics.service.js";
+import { createHash } from "node:crypto";
+import { parseBase64DataUrl } from "../utils/uploads.js";
+import type { EarningFlag } from "@edurev/types";
+
+/** E4: an amount this many times the student's usual (median) verified earning is flagged. */
+export const UNUSUAL_AMOUNT_FACTOR = 3;
+
+/** E4: SHA-256 of the screenshot's bytes, or undefined when there is no screenshot. */
+export function screenshotHashOf(dataUrl?: string): string | undefined {
+  const parsed = dataUrl ? parseBase64DataUrl(dataUrl) : null;
+  return parsed ? createHash("sha256").update(parsed.bytes).digest("hex") : undefined;
+}
+
+/**
+ * E4 (docs/modules/earnings.md §E4): checks a new earning against the ledger. The same screenshot already used by
+ * another earning (any student), or an amount far above the student's usual verified earnings, adds a flag for the
+ * verifier. Flags only inform; the verifier still decides.
+ */
+async function fraudFlags(studentId: string, hash: string | undefined, convertedAmount: number): Promise<EarningFlag[]> {
+  const flags: EarningFlag[] = [];
+  const all: EarningsEntry[] = isDbConnected()
+    ? await EarningsEntryModel.find({ $or: [...(hash ? [{ screenshotHash: hash }] : []), { studentId, verificationStatus: "VERIFIED" }] }, { id: 1, studentId: 1, screenshotHash: 1, verificationStatus: 1, convertedAmount: 1 }).lean<EarningsEntry[]>()
+    : mockEarnings;
+  if (hash) {
+    const same = all.filter((e) => e.screenshotHash === hash);
+    if (same.length) {
+      const others = same.filter((e) => e.studentId !== studentId).length;
+      flags.push({
+        type: "SAME_SCREENSHOT",
+        detail: others ? `The same screenshot is already attached to ${same.length} other earning${same.length === 1 ? "" : "s"}, ${others === same.length ? "all from other students" : "including other students"}.` : `This student already sent this exact screenshot with ${same.length} other earning${same.length === 1 ? "" : "s"}.`,
+        relatedIds: same.map((e) => e.id),
+      });
+    }
+  }
+  const verified = all.filter((e) => e.studentId === studentId && e.verificationStatus === "VERIFIED").map((e) => e.convertedAmount).sort((a, b) => a - b);
+  if (verified.length >= 3) {
+    const median = verified[Math.floor(verified.length / 2)];
+    if (median > 0 && convertedAmount > median * UNUSUAL_AMOUNT_FACTOR) {
+      flags.push({ type: "UNUSUAL_AMOUNT", detail: `About ${Math.round(convertedAmount / median)}× this student's usual verified earning.` });
+    }
+  }
+  return flags;
+}
 
 /** A2: the institution's rate table (Settings.exchangeRates on top of DEFAULT_EXCHANGE_RATES). */
 export async function getExchangeRatesService(): Promise<Record<EarningCurrency, number>> {
@@ -107,7 +150,11 @@ export async function submitEarningService(input: CreateEarningInput): Promise<E
     }
   }
 
+  const screenshotHash = screenshotHashOf(input.screenshotUrl);
+  const flags = await fraudFlags(input.studentId, screenshotHash, convertedAmount);
   const newEarning: EarningsEntry = {
+    ...(screenshotHash ? { screenshotHash } : {}),
+    ...(flags.length ? { flags } : {}),
     id: `earn-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     studentId: input.studentId,
     platformName: input.platformName,

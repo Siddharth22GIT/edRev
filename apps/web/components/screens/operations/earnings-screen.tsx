@@ -151,8 +151,16 @@ export function EarningsScreen() {
                   {[...pending].reverse().map((e) => (
                     <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between" key={e.id}>
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-brand-text">
-                          {e.studentName ?? e.studentId} <span className="font-normal text-brand-text-muted">· {e.platformName}</span>
+                        <p className="flex min-w-0 items-center gap-2 font-semibold text-brand-text">
+                          <span className="truncate">
+                            {e.studentName ?? e.studentId} <span className="font-normal text-brand-text-muted">· {e.platformName}</span>
+                          </span>
+                          {/* E4: things to look at before deciding */}
+                          {e.flags?.map((f) => (
+                            <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200" key={f.type} title={f.detail}>
+                              {f.type === "SAME_SCREENSHOT" ? "Same screenshot as another" : "Unusual amount"}
+                            </span>
+                          ))}
                         </p>
                         <p className="truncate text-xs text-brand-text-muted">
                           {e.projectTitle ? `${e.projectTitle} · ` : ""}

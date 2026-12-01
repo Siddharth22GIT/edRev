@@ -87,6 +87,19 @@ export function EarningDrawer({
           </div>
         </header>
 
+        {isVerifier && entry.flags && entry.flags.length > 0 && (
+          <div className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="note">
+            <p className="font-bold">Check before deciding</p>
+            {entry.flags.map((f) => (
+              <p key={f.type}>
+                {f.type === "SAME_SCREENSHOT" ? "Same screenshot: " : "Unusual amount: "}
+                {f.detail}
+              </p>
+            ))}
+            <p className="text-xs text-amber-800">These are hints from automatic checks, not a decision.</p>
+          </div>
+        )}
+
         <dl className="grid gap-3 rounded-xl border border-brand-border bg-[#F7F7F6] p-4 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-xs text-brand-text-muted">Amount paid</dt>

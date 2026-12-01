@@ -11,6 +11,7 @@ import {
 
 import { updateAcademicRecordHandler } from "../controllers/delivery.controller.js";
 import { recordActivity } from "../middleware/activity.middleware.js";
+import { programmeReportHandler, systemStatusHandler } from "../controllers/activity.controller.js";
 import { authenticate, requirePermission, requireSelfOrPermission } from "../middleware/auth.middleware.js";
 
 const router = Router();
@@ -18,6 +19,10 @@ const router = Router();
 // Institutional reporting is staff-only (students have their own home and profile)
 router.get("/dashboard", authenticate, requirePermission("ANALYTICS_VIEW"), getDashboardHandler);
 router.get("/analytics", authenticate, requirePermission("ANALYTICS_VIEW"), getAnalyticsHandler);
+// E5: aggregate programme report (CSV, small groups suppressed)
+router.get("/analytics/report", authenticate, requirePermission("ANALYTICS_VIEW"), programmeReportHandler);
+// E6: deployment health for the Administrator
+router.get("/system/status", authenticate, requirePermission("SETTINGS_MANAGE"), systemStatusHandler);
 router.get("/proposals", authenticate, getProposalsHandler);
 router.post("/proposals", authenticate, requirePermission("PROPOSAL_CREATE"), createProposalHandler);
 router.get("/settings", authenticate, getSettingsHandler);

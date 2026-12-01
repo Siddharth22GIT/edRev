@@ -230,6 +230,9 @@ const earningsEntrySchema = new Schema<EarningsEntry>(
     rateCorrectedFrom: { type: Number },
     // C6: reopened decisions (who, when, why, from which status)
     reopenHistory: { type: [{ at: String, by: String, reason: String, from: String, _id: false }], default: undefined },
+    // E4: fraud checks (the verifier decides; flags never reject anything by themselves)
+    screenshotHash: { type: String, index: true },
+    flags: { type: [{ type: { type: String }, detail: String, relatedIds: [String], _id: false }], default: undefined },
   },
   { timestamps: true }
 );

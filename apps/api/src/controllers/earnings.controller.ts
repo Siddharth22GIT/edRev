@@ -56,7 +56,8 @@ export async function getEarningsHandler(req: Request, res: Response): Promise<v
   try {
     const list = await getEarningsService(studentId);
     // B2: staff see names; a student's own list doesn't need them
-    const data = user.role === "STUDENT" ? list : await withStudentNames(list);
+    // E4: fraud hints and screenshot hashes are for verifiers only
+    const data = user.role === "STUDENT" ? list.map(({ flags: _f, screenshotHash: _h, ...rest }) => rest) : await withStudentNames(list);
     res.json({ data });
   } catch (err: any) {
     errorResponse(res, err.message || "Failed to fetch earnings.", 500);
@@ -185,7 +186,8 @@ export async function submitEarningHandler(req: Request, res: Response): Promise
       evidence: evidence ? String(evidence).trim() : "Proof of payout submitted",
       screenshotUrl: screenshotUrl ? String(screenshotUrl) : undefined,
     });
-    res.status(201).json({ data, message: "Earnings record submitted and pending institutional verification." });
+    const { flags: _f, screenshotHash: _h, ...visible } = data; // E4: never shown to the student
+    res.status(201).json({ data: visible, message: "Earnings record submitted and pending institutional verification." });
   } catch (err: any) {
     const statusCode = err.statusCode || 400;
     errorResponse(res, err.message || "Unable to submit earning record.", statusCode);

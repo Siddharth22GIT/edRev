@@ -14,7 +14,8 @@ import { StatCard } from "@/components/ui/stat-card";
 import { useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatCurrency } from "@/lib/format";
-import { IconCheckCircle, IconClock, IconGraduationCap, IconProposals, IconUserCheck } from "@/components/ui/icons";
+import { IconCheckCircle, IconClock, IconDownload, IconGraduationCap, IconProposals, IconUserCheck } from "@/components/ui/icons";
+import { useToast } from "@/lib/toast";
 
 export function AnalyticsScreen() {
   return (
@@ -78,6 +79,7 @@ function AnalyticsContent() {
   return (
     <div className="space-y-7">
       <PageHeader
+        action={<ReportButton />}
         eyebrow="Analytics"
         title="Programme analytics"
         description="Totals for the whole programme, calculated from bids, allocations, deliveries and verified earnings. No individual student's money is shown."
@@ -284,5 +286,29 @@ function AnalyticsContent() {
         </p>
       </Card>
     </div>
+  );
+}
+
+/** E5: the aggregate programme report as CSV (small groups hidden; no names or individual earnings). */
+function ReportButton() {
+  const { fetchBlobUrl } = useApi();
+  const { toast } = useToast();
+  const download = async () => {
+    try {
+      const { url, filename } = await fetchBlobUrl("/analytics/report");
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename ?? "programme-report.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Couldn't download the report.", "error");
+    }
+  };
+  return (
+    <Button onClick={download} variant="secondary">
+      <IconDownload size={16} />
+      <span>Download report</span>
+    </Button>
   );
 }

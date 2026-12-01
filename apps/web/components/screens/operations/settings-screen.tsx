@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SafeguardLimitsCard } from "@/components/settings/safeguard-limits-card";
 import { SignupCatalogCard } from "@/components/settings/signup-catalog-card";
 import { ExchangeRatesCard } from "@/components/settings/exchange-rates-card";
+import { SystemStatusCard } from "@/components/settings/system-status-card";
 import { useApi } from "@/lib/api";
 import { useToast } from "@/lib/toast";
 
@@ -52,6 +53,10 @@ export function SettingsScreen() {
         {/* A2: exchange rates for earnings */}
         <div className="mt-7">
           <ExchangeRatesCard />
+        </div>
+        {/* E6: deployment health */}
+        <div className="mt-7">
+          <SystemStatusCard />
         </div>
       </RequirePermission>
     </div>

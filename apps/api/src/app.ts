@@ -17,6 +17,8 @@ import tierSuggestionRoutes from "./routes/tier-suggestion.routes.js";
 import slaRoutes from "./routes/sla.routes.js";
 import helpRoutes from "./routes/help.routes.js";
 import activityRoutes from "./routes/activity.routes.js";
+import { authenticate } from "./middleware/auth.middleware.js";
+import { notificationsHandler } from "./controllers/activity.controller.js";
 
 export function createApp() {
   const app = express();
@@ -64,6 +66,8 @@ export function createApp() {
   app.use("/api/sla", slaRoutes);
   app.use("/api/help-requests", helpRoutes);
   app.use("/api/activity", activityRoutes);
+  // E3: the notification centre (every signed-in user, role-aware counts)
+  app.get("/api/notifications", authenticate, notificationsHandler);
   app.use("/api", earningsRoutes);
   app.use("/api", safeguardRoutes);
   app.use("/api", analyticsRoutes);

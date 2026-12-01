@@ -66,3 +66,12 @@ export interface ActivityPage {
   /** Pass as `before` to load older entries; null when there are no more. */
   nextBefore: string | null;
 }
+
+/** E3 (docs/modules/notifications.md): one line in the notification centre: something waiting for the signed-in user. */
+export interface NotificationItem {
+  key: string;
+  label: string;
+  count: number;
+  href: string;
+  tone: "orange" | "blue" | "red" | "amber" | "violet";
+}
