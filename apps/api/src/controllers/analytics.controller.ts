@@ -8,7 +8,7 @@ import {
   getSettingsService,
   updateSettingsService,
 } from "../services/analytics.service.js";
-import { catalogProblems, exchangeRatesProblems, type SettingsSummary } from "@edurev/types";
+import { can, catalogProblems, exchangeRatesProblems, type SettingsSummary } from "@edurev/types";
 import { getOpportunitiesService } from "../services/opportunity.service.js";
 
 const errorResponse = (res: Response, message: string, status = 400) =>
@@ -76,9 +76,15 @@ export async function createProposalHandler(req: Request, res: Response): Promis
   }
 }
 
-export async function getSettingsHandler(_req: Request, res: Response): Promise<void> {
+export async function getSettingsHandler(req: Request, res: Response): Promise<void> {
   try {
     const data = await getSettingsService();
+    // C9: only an Administrator sees the full settings (notification email, sign-up domains, rates…); everyone else
+    // gets what the app shows them anyway
+    if (!can(req.user?.role, "SETTINGS_MANAGE")) {
+      res.json({ data: { organizationName: data.organizationName, timezone: data.timezone } });
+      return;
+    }
     res.json({ data });
   } catch (err: any) {
     errorResponse(res, err.message || "Failed to fetch settings.", 500);

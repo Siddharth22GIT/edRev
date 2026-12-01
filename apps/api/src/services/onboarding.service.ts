@@ -1,9 +1,11 @@
-import { suggestTier, type OnboardingSubmission, type Student, type TierSuggestion, type TierSuggestionStatus } from "@edurev/types";
+import { suggestTier, type OnboardingSubmission, type Student, type TierSuggestion, type TierSuggestionStatus, type User } from "@edurev/types";
 import { students as mockStudents } from "@edurev/mock-data";
 import { isDbConnected } from "../config/db.js";
 import { StudentModel, TierSuggestionModel } from "../models/index.js";
 import { getDeliveryRecordService } from "./delivery.service.js";
-import { getStudentReadinessService, updateStudentTierService } from "./student.service.js";
+import { getStudentReadinessService } from "./student.service.js";
+import { changeOfficialTierService } from "./tier.service.js";
+import { logActivity } from "./activity.service.js";
 
 // Demo data mode keeps suggestions in memory (they reset on restart, like all mock data)
 const mockSuggestions: TierSuggestion[] = [];
@@ -132,25 +134,51 @@ export async function listTierSuggestionsService(status?: TierSuggestionStatus):
 }
 
 /** Admin decision. Approving applies the suggested tier through the normal tier update. */
-export async function decideTierSuggestionService(id: string, decision: "APPROVED" | "DISMISSED", decidedBy: string): Promise<TierSuggestion> {
-  const suggestion = isDbConnected()
-    ? await TierSuggestionModel.findOne({ id })
-    : mockSuggestions.find((s) => s.id === id);
-  if (!suggestion) throw httpError("Tier suggestion not found.", 404);
-  if (suggestion.status !== "PENDING") throw httpError(`This suggestion was already ${suggestion.status.toLowerCase()}.`, 409);
+/**
+ * C3: an Administrator approves or dismisses a suggestion. The suggestion is claimed first (conditional update, so two
+ * decisions at once can't both apply); approving changes the tier through changeOfficialTierService (reason recorded,
+ * student told, logged). If the tier change fails, the suggestion goes back to PENDING.
+ */
+export async function decideTierSuggestionService(
+  id: string,
+  decision: "APPROVED" | "DISMISSED",
+  decidedBy: string,
+  actor?: Pick<User, "id" | "name" | "role">
+): Promise<TierSuggestion> {
+  const who = actor ?? { id: decidedBy, name: decidedBy, role: "ADMINISTRATOR" as const };
+  const update = { status: decision, decidedBy, decidedAt: new Date().toISOString() };
+  let suggestion: TierSuggestion;
+  if (isDbConnected()) {
+    const claimed = await TierSuggestionModel.findOneAndUpdate({ id, status: "PENDING" }, { $set: update }, { new: true }).lean<TierSuggestion>();
+    if (!claimed) {
+      const current = await TierSuggestionModel.findOne({ id }).lean<TierSuggestion>();
+      if (!current) throw httpError("Tier suggestion not found.", 404);
+      throw httpError(`This suggestion was already ${current.status.toLowerCase()}.`, 409);
+    }
+    suggestion = strip(claimed);
+  } else {
+    const found = mockSuggestions.find((s) => s.id === id);
+    if (!found) throw httpError("Tier suggestion not found.", 404);
+    if (found.status !== "PENDING") throw httpError(`This suggestion was already ${found.status.toLowerCase()}.`, 409);
+    Object.assign(found, update);
+    suggestion = found;
+  }
 
   if (decision === "APPROVED") {
-    await updateStudentTierService(suggestion.studentId, suggestion.suggestedTier);
+    try {
+      const reason = `Approved the system's suggestion: ${suggestion.reasons.join("; ") || "tier rules met"}`.slice(0, 300);
+      await changeOfficialTierService(suggestion.studentId, suggestion.suggestedTier, who, reason, { viaSuggestionId: id });
+    } catch (error) {
+      // Put the suggestion back so it can be decided again
+      if (isDbConnected()) await TierSuggestionModel.updateOne({ id, status: "APPROVED" }, { $set: { status: "PENDING" }, $unset: { decidedBy: 1, decidedAt: 1 } });
+      else Object.assign(suggestion, { status: "PENDING", decidedBy: undefined, decidedAt: undefined });
+      throw error;
+    }
+    await logActivity(who, { action: "TIER_SUGGESTION_APPROVED", summary: `Approved the tier suggestion for ${suggestion.studentName} (${suggestion.suggestedTier.replace("_", " ")})`, studentId: suggestion.studentId, targetType: "student", targetId: suggestion.studentId });
+  } else {
+    await logActivity(who, { action: "TIER_SUGGESTION_DISMISSED", summary: `Dismissed the tier suggestion for ${suggestion.studentName} (${suggestion.suggestedTier.replace("_", " ")})`, studentId: suggestion.studentId, targetType: "student", targetId: suggestion.studentId });
   }
-
-  const update = { status: decision, decidedBy, decidedAt: new Date().toISOString() };
-  if (isDbConnected()) {
-    suggestion.set(update);
-    await suggestion.save();
-    return strip(suggestion.toObject());
-  }
-  Object.assign(suggestion, update);
-  return suggestion as TierSuggestion;
+  return suggestion;
 }
 
 /** Test/cleanup helper: removes every suggestion for a student. */

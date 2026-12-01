@@ -55,10 +55,21 @@ export async function startTestServer(): Promise<{ server: Server; baseUrl: stri
   });
 }
 
+/** System messages and activity entries created by this test process (utils/test-tracking.ts). */
+export async function cleanupTrackedTestRecords(): Promise<void> {
+  const { createdDuringTests } = await import("../utils/test-tracking.js");
+  const { deleteConversationsByIds } = await import("../services/messages.service.js");
+  const { deleteTrackedActivity } = await import("../services/activity.service.js");
+  await deleteConversationsByIds([...createdDuringTests.conversations]).catch(() => undefined);
+  createdDuringTests.conversations.clear();
+  await deleteTrackedActivity().catch(() => undefined);
+}
+
 export async function stopTestServer(server: Server | undefined): Promise<void> {
   if (server) {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+  await cleanupTrackedTestRecords();
   const mongoose = await import("mongoose");
   await mongoose.default.disconnect();
 }

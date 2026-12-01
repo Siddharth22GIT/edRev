@@ -127,7 +127,7 @@ function decide(decision: "APPROVED" | "DISMISSED") {
   return async (req: Request, res: Response): Promise<void> => {
     try {
       const decidedBy = `${req.user!.role}:${req.user!.id}`;
-      const data = await decideTierSuggestionService(getParam(req.params.id), decision, decidedBy);
+      const data = await decideTierSuggestionService(getParam(req.params.id), decision, decidedBy, req.user!);
       res.json({ data, message: decision === "APPROVED" ? `Official tier updated to ${data.suggestedTier}.` : "Suggestion dismissed." });
     } catch (err: any) {
       errorResponse(res, err.message || "Failed to update the suggestion.", err.statusCode || 400);

@@ -11,6 +11,9 @@ import {
   withStudentNames,
 } from "../services/earnings.service.js";
 import { screenshotProblem } from "../utils/uploads.js";
+import { notifyStudent } from "../services/workload.js";
+
+const rupees = (n: number) => `₹${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 // Roles that may read earnings across all students (see PERMISSIONS in @edurev/types)
 export const AUTHORIZED_INSTITUTIONAL_ROLES: readonly Role[] = PERMISSIONS.EARNINGS_VIEW_ALL;
@@ -233,6 +236,18 @@ export async function verifyEarningHandler(req: Request, res: Response): Promise
       rejectionReason ? String(rejectionReason).trim() : undefined,
       correctedRate
     );
+    // C2 (R-10): the student hears about the decision (and the reason when it's rejected)
+    await notifyStudent(
+      data.studentId,
+      status === "VERIFIED" ? `Earning verified: ${data.platformName}` : `Earning not verified: ${data.platformName}`,
+      status === "VERIFIED"
+        ? `${verifiedBy} verified your earning from ${data.platformName} (${rupees(data.convertedAmount)}). It now counts toward your verified total.${data.rateCorrectedFrom !== undefined ? ` The exchange rate was corrected to ₹${data.exchangeRate}.` : ""}`
+        : `${verifiedBy} couldn't verify your earning from ${data.platformName}.
+
+Reason: ${data.rejectionReason}
+
+You can send a corrected one from Earnings → My records.`
+    );
     res.json({
       data,
       message: status === "VERIFIED" ? "Earnings record verified successfully." : "Earnings record marked as REJECTED.",
@@ -252,6 +267,9 @@ export async function reopenEarningHandler(req: Request, res: Response): Promise
   }
   try {
     const data = await reopenEarningService(getParam(req.params.id), req.user!.name || req.user!.email, reason);
+    await notifyStudent(data.studentId, `Earning under review again: ${data.platformName}`, `${req.user!.name} reopened the decision on your earning from ${data.platformName}, so it is waiting for a decision again.
+
+Reason: ${reason}`);
     res.json({ data, message: "Earning reopened. It is waiting for a decision again." });
   } catch (err: any) {
     errorResponse(res, err.message || "Couldn't reopen this earning.", err.statusCode || 400);

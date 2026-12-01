@@ -108,5 +108,6 @@ export * from "./sla";
 export * from "./match";
 export * from "./signup-catalog";
 export * from "./earnings-rules";
+export * from "./activity";
 import type { SignupCatalog } from "./signup-catalog";
 

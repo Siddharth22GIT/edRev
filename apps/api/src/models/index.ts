@@ -1,3 +1,4 @@
+import type { ActivityEntry } from "@edurev/types";
 import mongoose, { Schema } from "mongoose";
 import type {
   HelpRequest,
@@ -702,3 +703,27 @@ oneTimeCodeSchema.index({ email: 1, purpose: 1 }, { unique: true });
 oneTimeCodeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export const OneTimeCodeModel = mongoose.models.OneTimeCode || mongoose.model<OneTimeCodeDocument>("OneTimeCode", oneTimeCodeSchema);
+
+// E1 (docs/modules/activity-log.md): the activity log, newest first, filtered by student or action
+const activitySchema = new Schema<ActivityEntry>(
+  {
+    id: { type: String, required: true, unique: true },
+    at: { type: String, required: true },
+    action: { type: String, required: true },
+    actorId: { type: String, required: true },
+    actorName: { type: String, required: true },
+    actorRole: { type: String, required: true },
+    summary: { type: String, required: true },
+    reason: { type: String },
+    studentId: { type: String },
+    targetType: { type: String },
+    targetId: { type: String },
+    before: { type: String },
+    after: { type: String },
+  },
+  { timestamps: false }
+);
+activitySchema.index({ at: -1 });
+activitySchema.index({ studentId: 1, at: -1 });
+activitySchema.index({ action: 1, at: -1 });
+export const ActivityModel = mongoose.models.Activity || mongoose.model<ActivityEntry>("Activity", activitySchema);

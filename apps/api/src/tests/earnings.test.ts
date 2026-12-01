@@ -6,6 +6,7 @@ import { createApp } from "../app.js";
 import { connectDB, isDbConnected } from "../config/db.js";
 import { seedDatabaseIfEmpty } from "../utils/seed.js";
 import { EarningsEntryModel, StudentModel } from "../models/index.js";
+import { cleanupTrackedTestRecords } from "./helpers.js";
 
 const JWT_SECRET = process.env.JWT_SECRET || "revalanche_dev_jwt_secret_key_change_in_production";
 
@@ -102,6 +103,7 @@ describe("Earnings Security & Integrity Suite", () => {
         platformName: { $in: ["Fiverr Freelance", "Toptal", "Upwork Global"] },
       });
     }
+    await cleanupTrackedTestRecords(); // decision messages to students (C2) and activity entries (E1)
     const mongoose = await import("mongoose");
     await mongoose.default.disconnect();
   });

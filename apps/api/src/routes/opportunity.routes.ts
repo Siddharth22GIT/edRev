@@ -29,6 +29,7 @@ import {
   submissionFileHandler,
   submitDeliveryHandler,
 } from "../controllers/sla.controller.js";
+import { recordActivity } from "../middleware/activity.middleware.js";
 import { authenticate, requirePermission } from "../middleware/auth.middleware.js";
 import { limitPerUser } from "../middleware/security.middleware.js";
 
@@ -42,8 +43,20 @@ const router = Router();
 router.get("/", authenticate, getOpportunitiesHandler);
 router.post("/", authenticate, requirePermission("OPPORTUNITY_CREATE"), createOpportunityHandler);
 // C1: edit or close before allocation
-router.patch("/:id", authenticate, requirePermission("OPPORTUNITY_CREATE"), updateOpportunityHandler);
-router.post("/:id/close", authenticate, requirePermission("OPPORTUNITY_CREATE"), closeOpportunityHandler);
+router.patch(
+  "/:id",
+  authenticate,
+  requirePermission("OPPORTUNITY_CREATE"),
+  recordActivity("OPPORTUNITY_UPDATED", (req, body) => ({ summary: `Edited "${body?.data?.title ?? req.params.id}": ${Object.keys(req.body ?? {}).join(", ")}`, targetType: "opportunity", targetId: String(req.params.id) })),
+  updateOpportunityHandler
+);
+router.post(
+  "/:id/close",
+  authenticate,
+  requirePermission("OPPORTUNITY_CREATE"),
+  recordActivity("OPPORTUNITY_CLOSED", (req, body) => ({ summary: `Closed "${body?.data?.title ?? req.params.id}" before allocation`, reason: req.body?.reason, targetType: "opportunity", targetId: String(req.params.id) })),
+  closeOpportunityHandler
+);
 router.get("/:id", authenticate, getOpportunityByIdHandler);
 // Staff see every bid; students only their own (scoped in the handlers)
 router.get("/:id/bids", authenticate, getBidsForOpportunityHandler);
@@ -54,9 +67,30 @@ router.post("/:id/bids", authenticate, requirePermission("BID_SUBMIT"), bidLimit
 // E5: a student edits or withdraws their own bid ("mine" = identity from the token, never from the body)
 router.patch("/:id/bids/mine", authenticate, requirePermission("BID_SUBMIT"), bidLimit, updateMyBidHandler);
 router.post("/:id/bids/mine/withdraw", authenticate, requirePermission("BID_SUBMIT"), withdrawMyBidHandler);
-router.post("/:id/allocate", authenticate, requirePermission("OPPORTUNITY_ALLOCATE"), allocateOpportunityHandler);
+router.post(
+  "/:id/allocate",
+  authenticate,
+  requirePermission("OPPORTUNITY_ALLOCATE"),
+  recordActivity("WORK_ALLOCATED", (req, body) => ({
+    summary: `Allocated ${req.params.id} to ${body?.data?.studentId}${body?.data?.directAssignmentReason ? " (direct assignment)" : ""}`,
+    reason: body?.data?.directAssignmentReason,
+    studentId: body?.data?.studentId,
+    targetType: "opportunity",
+    targetId: String(req.params.id),
+  })),
+  allocateOpportunityHandler
+);
 // E1b: move allocated work to another student (Coordinator, Administrator), with a recorded reason
-router.post("/:id/reassign", authenticate, requirePermission("ALLOCATION_REASSIGN"), reassignAllocationHandler);
+router.post(
+  "/:id/reassign",
+  authenticate,
+  requirePermission("ALLOCATION_REASSIGN"),
+  recordActivity("WORK_REASSIGNED", (req, body) => {
+    const last = body?.data?.reassignments?.at?.(-1);
+    return { summary: `Moved ${req.params.id} from ${last?.fromStudentId ?? "?"} to ${body?.data?.studentId}`, reason: req.body?.reason, studentId: body?.data?.studentId, targetType: "opportunity", targetId: String(req.params.id), before: last?.fromStudentId, after: body?.data?.studentId };
+  }),
+  reassignAllocationHandler
+);
 // Staff who allocate work also confirm its delivery (records on-time evidence for the top tier)
 router.post("/:id/delivery", authenticate, requirePermission("OPPORTUNITY_ALLOCATE"), confirmDeliveryHandler);
 

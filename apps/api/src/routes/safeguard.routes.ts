@@ -16,6 +16,7 @@ import {
   updateLimitsHandler,
 } from "../controllers/safeguard.controller.js";
 import { getCheckinHandler, getWeekHandler, saveCheckinHandler, startTimerHandler, stopTimerHandler } from "../controllers/hours.controller.js";
+import { recordActivity } from "../middleware/activity.middleware.js";
 import { authenticate, requirePermission, requireSelfOrPermission } from "../middleware/auth.middleware.js";
 import { limitPerUser } from "../middleware/security.middleware.js";
 
@@ -30,8 +31,34 @@ router.get("/safeguards", authenticate, getSafeguardsHandler);
 router.get("/safeguards/limits", authenticate, getLimitsHandler);
 router.put("/safeguards/limits", authenticate, requirePermission("SETTINGS_MANAGE"), safeguardWriteLimit, updateLimitsHandler);
 // Phase 4 (G5): overrides of soft rules, with a reason and an expiry
-router.post("/safeguards/overrides", authenticate, requirePermission("SAFEGUARD_OVERRIDE"), safeguardWriteLimit, createOverrideHandler);
-router.post("/safeguards/overrides/:id/revoke", authenticate, requirePermission("SAFEGUARD_OVERRIDE"), safeguardWriteLimit, revokeOverrideHandler);
+router.post(
+  "/safeguards/overrides",
+  authenticate,
+  requirePermission("SAFEGUARD_OVERRIDE"),
+  safeguardWriteLimit,
+  // E1: overrides are always logged with their reason
+  recordActivity("SAFEGUARD_OVERRIDDEN", (req, body) => ({
+    summary: `Overrode the ${String(body?.data?.rule ?? req.body?.rule ?? "safeguard").toLowerCase().replace(/_/g, " ")} rule for ${body?.data?.studentId ?? req.body?.studentId}${body?.data?.expiresAt ? ` until ${String(body.data.expiresAt).slice(0, 10)}` : ""}`,
+    reason: body?.data?.reason ?? req.body?.reason,
+    studentId: body?.data?.studentId ?? req.body?.studentId,
+    targetType: "student",
+    targetId: body?.data?.studentId ?? req.body?.studentId,
+  })),
+  createOverrideHandler
+);
+router.post(
+  "/safeguards/overrides/:id/revoke",
+  authenticate,
+  requirePermission("SAFEGUARD_OVERRIDE"),
+  safeguardWriteLimit,
+  recordActivity("SAFEGUARD_OVERRIDE_REVOKED", (req, body) => ({
+    summary: `Revoked a ${String(body?.data?.rule ?? "safeguard").toLowerCase().replace(/_/g, " ")} override for ${body?.data?.studentId ?? "a student"}`,
+    studentId: body?.data?.studentId,
+    targetType: "student",
+    targetId: body?.data?.studentId,
+  })),
+  revokeOverrideHandler
+);
 router.get("/safeguards/:studentId", authenticate, requireSelfOrPermission("STUDENT_RECORDS_VIEW", "studentId"), checkSafeguardsHandler);
 router.get("/safeguards/:studentId/overrides", authenticate, requireSelfOrPermission("STUDENT_RECORDS_VIEW", "studentId"), listOverridesHandler);
 router.post("/safeguards/hour-cap/override", authenticate, requirePermission("HOUR_CAP_OVERRIDE"), overrideHourCapHandler);

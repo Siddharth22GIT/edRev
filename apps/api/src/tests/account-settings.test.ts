@@ -81,9 +81,13 @@ describe("Account & Institutional Settings Suite", () => {
       assert.strictEqual(saved.status, 200);
       assert.strictEqual(saved.json.data.organizationName, "EduRev Test Campus");
 
-      const read = await call("GET", "/settings", { as: "studentA" });
+      const read = await call("GET", "/settings", { as: "admin" });
       assert.strictEqual(read.json.data.timezone, "Europe/London");
       assert.strictEqual(read.json.data.weeklyDigestEnabled, false);
+      // C9: other roles only get the organisation name and timezone
+      const studentView = await call("GET", "/settings", { as: "studentA" });
+      assert.strictEqual(studentView.json.data.timezone, "Europe/London");
+      assert.strictEqual(studentView.json.data.weeklyDigestEnabled, undefined);
     });
   });
 

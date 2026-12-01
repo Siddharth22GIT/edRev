@@ -12,6 +12,8 @@ import {
 } from "../services/student.service.js";
 import { can, type StudentProfileUpdate } from "@edurev/types";
 import { ownStudentId } from "../middleware/auth.middleware.js";
+import { changeOfficialTierService } from "../services/tier.service.js";
+import { logActivity } from "../services/activity.service.js";
 import { reviewTier } from "./delivery.controller.js";
 
 const errorResponse = (res: Response, message: string, status = 400) =>
@@ -97,6 +99,10 @@ export async function updateTrainingModuleStatusHandler(req: Request, res: Respo
     // A4: only a mentor (STUDENT_SUPERVISE) confirms completion; a student's "complete" is a request
     const supervisor = can(req.user?.role, "STUDENT_SUPERVISE");
     const { modules: data, outcome } = await updateTrainingModuleStatusService(studentId, moduleId, status, { name: req.user?.name || "Staff", supervisor });
+    if (outcome === "CONFIRMED") {
+      const mod = data.find((m) => m.id === moduleId);
+      await logActivity(req.user, { action: "TRAINING_CONFIRMED", summary: `Confirmed training "${mod?.title ?? moduleId}" for ${studentId}`, studentId, targetType: "student", targetId: studentId });
+    }
     const tierReview = await reviewTier(studentId);
     const messages: Record<string, string> = {
       COMPLETION_REQUESTED: "Sent to your mentor to confirm. It counts toward your training once they do.",
@@ -113,16 +119,22 @@ export async function updateTrainingModuleStatusHandler(req: Request, res: Respo
 
 export async function updateStudentTierHandler(req: Request, res: Response): Promise<void> {
   const id = getParam(req.params.id);
-  const { tier } = req.body;
+  const { tier } = req.body ?? {};
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
 
   if (!tier || !["TIER_1", "TIER_2", "TIER_3", "TIER_4"].includes(tier)) {
     errorResponse(res, "Valid tier (TIER_1, TIER_2, TIER_3, TIER_4) is required.");
     return;
   }
+  // C3: every official tier change records why (shown to the student and kept in the activity log)
+  if (reason.length < 5 || reason.length > 300) {
+    errorResponse(res, "Give a reason of 5 to 300 characters. The student sees it.");
+    return;
+  }
 
   try {
-    const data = await updateStudentTierService(id, tier);
-    res.json({ data, message: `Student ${id} tier successfully updated to ${tier}.` });
+    const data = await changeOfficialTierService(id, tier, req.user!, reason);
+    res.json({ data, message: `Official tier changed to ${tier.replace("_", " ")}. The student has been told.` });
   } catch (err: any) {
     const statusCode = err.statusCode || 400;
     errorResponse(res, err.message || "Failed to update student tier.", statusCode);

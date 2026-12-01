@@ -343,6 +343,20 @@ export async function withdrawService(user: Actor, id: string): Promise<Conversa
 }
 
 /** Test/cleanup helper: removes conversations whose subject starts with `prefix`, with their messages and read states. */
+/** Test helper: removes conversations by id (used for the ones a test process created, utils/test-tracking.ts). */
+export async function deleteConversationsByIds(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  if (isDbConnected()) {
+    await ChatMessageModel.deleteMany({ conversationId: { $in: ids } });
+    await ReadStateModel.deleteMany({ conversationId: { $in: ids } });
+    await ConversationModel.deleteMany({ id: { $in: ids } });
+    return;
+  }
+  mem.conversations = mem.conversations.filter((c) => !ids.includes(c.id));
+  mem.messages = mem.messages.filter((m) => !ids.includes(m.conversationId));
+  mem.reads = mem.reads.filter((r) => !ids.includes(r.conversationId));
+}
+
 export async function deleteConversationsBySubjectPrefix(prefix: string): Promise<void> {
   const matches = (subject: string) => subject.startsWith(prefix) || subject.startsWith(`Re: ${prefix}`);
   if (isDbConnected()) {

@@ -113,6 +113,24 @@ export async function loginService(rawEmail: string, password: string): Promise<
   };
 }
 
+/**
+ * C7 (R-21): "Sign out of all devices". Increasing tokenVersion makes every token issued so far invalid (this device
+ * included), the same way a password change does. Demo data mode keeps no token versions, so it answers 503.
+ */
+export async function endAllSessionsService(userId: string): Promise<void> {
+  if (!isDbConnected()) {
+    const err: any = new Error("Signing out everywhere needs the database (not available in demo data mode).");
+    err.statusCode = 503;
+    throw err;
+  }
+  const res = await UserModel.updateOne({ id: userId }, { $inc: { tokenVersion: 1 } });
+  if (res.matchedCount === 0) {
+    const err: any = new Error("Account not found.");
+    err.statusCode = 404;
+    throw err;
+  }
+}
+
 export async function getMeService(userId: string): Promise<Omit<User, "passwordHash">> {
   let user: User | null = null;
 

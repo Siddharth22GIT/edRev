@@ -77,6 +77,10 @@ export const PERMISSIONS = {
   SLA_BOARD_VIEW: ["BID_DESK_ANALYST", "GUILD_LEAD", "CELL_COORDINATOR", "FACULTY_DIRECTOR", "DEAN", "ADMINISTRATOR"],
   /** Answer and resolve students' "Request help" questions about a block. */
   HELP_RESOLVE: ["GUILD_LEAD", "CELL_COORDINATOR", "FACULTY_DIRECTOR", "ADMINISTRATOR"],
+
+  /* ---- E1: activity log (docs/modules/activity-log.md) ---- */
+  /** The institution-wide activity log: who changed what, when and why (tiers, overrides, CGPA, decisions, settings). */
+  ACTIVITY_VIEW: ["DEAN", "ADMINISTRATOR"],
 } satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

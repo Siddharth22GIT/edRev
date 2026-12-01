@@ -3,8 +3,18 @@ import assert from "node:assert";
 import type { Server } from "node:http";
 import { DEFAULT_EXCHANGE_RATES, exchangeRatesProblems } from "@edurev/types";
 import { isDbConnected } from "../config/db.js";
-import { EarningsEntryModel, SettingsModel } from "../models/index.js";
-import { makeClient, startTestServer, stopTestServer } from "./helpers.js";
+import { EarningsEntryModel, SettingsModel, StudentModel } from "../models/index.js";
+import { students as mockStudents } from "@edurev/mock-data";
+import type { Student } from "@edurev/types";
+import { createToken, makeClient, startTestServer, stopTestServer } from "./helpers.js";
+
+// A dedicated student, so other test files verifying the demo students' earnings in parallel can't change totals here
+const SID = "stu-integrity-test";
+const TEST_STUDENT: Student = {
+  id: SID, name: "Integrity Test Student", email: "integrity.test@example.com", avatarInitials: "IT", program: "Computer Science", course: "B.Tech", year: 2,
+  tier: "TIER_1", status: "ACTIVE", skills: ["SQL"], trainingProgress: 0, progress: 0, cgpa: 8, joinedAt: "2026-01-10", projectsCompleted: 0, earnings: 0, mentor: "Elena Martin",
+};
+const studentToken = createToken({ id: "usr-integrity-test", name: TEST_STUDENT.name, email: "integrity.test@revalanche.local", role: "STUDENT", studentId: SID });
 
 // A2, A6, C6, B2 (docs/modules/earnings.md): the institution sets exchange rates, text is limited, a rejected earning
 // can be sent again, a decision can be reopened with a reason, and staff lists show names.
@@ -15,17 +25,33 @@ let baseUrl = "";
 let savedRates: unknown;
 const call = makeClient(() => baseUrl);
 
-const send = (body: Record<string, unknown>) =>
-  call("POST", "/earnings", { as: "studentA", body: { platformName: `${PREFIX} Upwork`, originalAmount: 10, originalCurrency: "USD", earningDate: "2026-11-02", evidence: "test", ...body } });
+async function send(body: Record<string, unknown>) {
+  const res = await fetch(`${baseUrl}/earnings`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${studentToken}` },
+    body: JSON.stringify({ platformName: `${PREFIX} Upwork`, originalAmount: 10, originalCurrency: "USD", earningDate: "2026-11-02", evidence: "test", ...body }),
+  });
+  return { status: res.status, json: (await res.json().catch(() => null)) as any };
+}
 
 before(async () => {
   ({ server, baseUrl } = await startTestServer());
+  if (isDbConnected()) {
+    await StudentModel.deleteOne({ id: SID });
+    await StudentModel.create(TEST_STUDENT);
+  } else mockStudents.push({ ...TEST_STUDENT });
   if (isDbConnected()) {
     await EarningsEntryModel.deleteMany({ platformName: new RegExp(`^${PREFIX}`) });
     savedRates = (await SettingsModel.findOne({ id: "default" }).lean<{ exchangeRates?: unknown }>())?.exchangeRates;
   }
 });
 after(async () => {
+  if (isDbConnected()) {
+    await StudentModel.deleteOne({ id: SID });
+  } else {
+    const i = mockStudents.findIndex((st) => st.id === SID);
+    if (i >= 0) mockStudents.splice(i, 1);
+  }
   if (isDbConnected()) {
     await EarningsEntryModel.deleteMany({ platformName: new RegExp(`^${PREFIX}`) });
     await SettingsModel.updateOne({ id: "default" }, savedRates === undefined ? { $unset: { exchangeRates: 1 } } : { $set: { exchangeRates: savedRates } });
@@ -96,8 +122,8 @@ describe("Earnings integrity (A2)", () => {
 
   it("staff lists show the student's name (B2)", async () => {
     const res = await call("GET", "/earnings", { as: "faculty" });
-    const mine = res.json.data.find((e: any) => e.studentId === "stu-202");
-    assert.strictEqual(mine.studentName, "Rohan Patel");
+    const mine = res.json.data.find((e: any) => e.studentId === SID);
+    assert.strictEqual(mine.studentName, TEST_STUDENT.name);
   });
 });
 
@@ -136,16 +162,19 @@ describe("Resubmitting and reopening (A6, C6)", () => {
 
   it("reopening a verified earning takes it out of the student's verified total", async (t) => {
     if (!isDbConnected()) return t.skip("totals are checked against MongoDB");
-    const { StudentModel } = await import("../models/index.js");
-    // The ledger is the truth (the stored total may be stale from before C6); start from the ledger sum
-    const [row] = await EarningsEntryModel.aggregate<{ total: number }>([{ $match: { studentId: "stu-202", verificationStatus: "VERIFIED" } }, { $group: { _id: null, total: { $sum: "$convertedAmount" } } }]);
-    const before = row?.total ?? 0;
+    // Other test files may verify earnings for the same student at the same time, so compare the stored total with
+    // the ledger at each step instead of with a before/after difference
+    const ledger = async () => {
+      const [row] = await EarningsEntryModel.aggregate<{ total: number }>([{ $match: { studentId: SID, verificationStatus: "VERIFIED" } }, { $group: { _id: null, total: { $sum: "$convertedAmount" } } }]);
+      return Number((row?.total ?? 0).toFixed(2));
+    };
+    const stored = async () => Number(((await StudentModel.findOne({ id: SID }).lean<{ earnings: number }>())?.earnings ?? 0).toFixed(2));
     const created = await send({ originalAmount: 24, originalCurrency: "INR" });
     await call("PATCH", `/earnings/${created.json.data.id}/verify`, { as: "faculty", body: { status: "VERIFIED" } });
-    const after1 = (await StudentModel.findOne({ id: "stu-202" }).lean<{ earnings: number }>())!.earnings;
-    assert.strictEqual(Number((after1 - before).toFixed(2)), 24);
+    assert.strictEqual(await stored(), await ledger(), "verified: stored total = ledger");
     await call("POST", `/earnings/${created.json.data.id}/reopen`, { as: "faculty", body: { reason: "Client refunded the payment" } });
-    const after2 = (await StudentModel.findOne({ id: "stu-202" }).lean<{ earnings: number }>())!.earnings;
-    assert.strictEqual(Number(after2.toFixed(2)), Number(before.toFixed(2)));
+    const entry = await EarningsEntryModel.findOne({ id: created.json.data.id }).lean<{ verificationStatus: string }>();
+    assert.strictEqual(entry?.verificationStatus, "PENDING");
+    assert.strictEqual(await stored(), await ledger(), "reopened: stored total = ledger (the entry no longer counts)");
   });
 });

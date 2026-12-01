@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { changePasswordService, getMeService, loginService, updatePreferencesService } from "../services/auth.service.js";
+import { changePasswordService, endAllSessionsService, getMeService, loginService, updatePreferencesService } from "../services/auth.service.js";
 import type { UserPreferences } from "@edurev/types";
 import { getSignupConfigService, signupService } from "../services/signup.service.js";
 import { forgotPasswordService, resendSignupCodeService, resetPasswordService, verifySignupService } from "../services/email-codes.service.js";
@@ -260,5 +260,15 @@ export async function resetPasswordHandler(req: Request, res: Response): Promise
     res.json({ data: { status: "CHANGED" }, message: "Password changed. Sign in with your new password." });
   } catch (err: any) {
     errorResponse(res, err.message || "Couldn't reset the password.", err.statusCode || 400);
+  }
+}
+
+/** C7: POST /auth/sessions/end-all: sign out of every device (this one too). */
+export async function endAllSessionsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    await endAllSessionsService(req.user!.id);
+    res.json({ message: "Signed out of every device. Sign in again to continue." });
+  } catch (err: any) {
+    errorResponse(res, err.message || "Couldn't sign out everywhere.", err.statusCode || 500);
   }
 }

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  endAllSessionsHandler,
   changePasswordHandler,
   forgotPasswordHandler,
   getMeHandler,
@@ -12,6 +13,7 @@ import {
   verifySignupHandler,
 } from "../controllers/auth.controller.js";
 import { authenticate } from "../middleware/auth.middleware.js";
+import { recordActivity } from "../middleware/activity.middleware.js";
 
 const router = Router();
 
@@ -28,5 +30,12 @@ router.get("/me", authenticate, getMeHandler);
 // Account settings: always act on the signed-in user, never on an id from the request
 router.post("/password", authenticate, changePasswordHandler);
 router.patch("/me/preferences", authenticate, updatePreferencesHandler);
+// C7: sign out of every device (logged, E1)
+router.post(
+  "/sessions/end-all",
+  authenticate,
+  recordActivity("SESSIONS_ENDED", (req) => ({ summary: `${req.user?.name} signed out of every device`, targetType: "user", targetId: req.user?.id })),
+  endAllSessionsHandler
+);
 
 export default router;

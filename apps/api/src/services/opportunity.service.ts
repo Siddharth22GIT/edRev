@@ -14,6 +14,7 @@ import { deadlineInstant, getInstitutionTimeZone } from "../utils/time.js";
 import { sendMessageService } from "./messages.service.js";
 import { checkSafeguardsService } from "./safeguard.service.js";
 import { logSlaEvent } from "./sla.service.js";
+import { createdDuringTests, trackingTestRecords } from "../utils/test-tracking.js";
 
 /**
  * U11: records saved before Phase 2 may carry stray spaces in their names ("Hcl Amplified "). New records are
@@ -442,7 +443,8 @@ async function assertMayReceiveWork(opportunityId: string, studentId: string, ac
 async function notifyStudents(actor: Actor, studentIds: string[], subject: string, body: string): Promise<void> {
   if (studentIds.length === 0) return;
   try {
-    await sendMessageService(actor as User, { audience: { type: "STUDENTS", studentIds }, subject: subject.slice(0, 120), body, priority: "NORMAL", allowReplies: true });
+    const sent = await sendMessageService(actor as User, { audience: { type: "STUDENTS", studentIds }, subject: subject.slice(0, 120), body, priority: "NORMAL", allowReplies: true });
+    if (trackingTestRecords()) for (const c of sent) createdDuringTests.conversations.add(c.id);
   } catch (error) {
     console.warn(`[bids] could not notify ${studentIds.join(", ")}: ${(error as Error).message}`);
   }

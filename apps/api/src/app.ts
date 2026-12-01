@@ -16,6 +16,7 @@ import signupRequestRoutes from "./routes/signup-request.routes.js";
 import tierSuggestionRoutes from "./routes/tier-suggestion.routes.js";
 import slaRoutes from "./routes/sla.routes.js";
 import helpRoutes from "./routes/help.routes.js";
+import activityRoutes from "./routes/activity.routes.js";
 
 export function createApp() {
   const app = express();
@@ -62,6 +63,7 @@ export function createApp() {
   app.use("/api/messages", messagesRoutes);
   app.use("/api/sla", slaRoutes);
   app.use("/api/help-requests", helpRoutes);
+  app.use("/api/activity", activityRoutes);
   app.use("/api", earningsRoutes);
   app.use("/api", safeguardRoutes);
   app.use("/api", analyticsRoutes);

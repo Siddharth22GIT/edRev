@@ -1,4 +1,5 @@
 import type { Allocation, Opportunity, Student, User } from "@edurev/types";
+import { createdDuringTests, trackingTestRecords } from "../utils/test-tracking.js";
 import { allocations as mockAllocations, opportunities as mockOpportunities, students as mockStudents } from "@edurev/mock-data";
 import { isDbConnected } from "../config/db.js";
 import { AllocationModel, OpportunityModel, StudentModel } from "../models/index.js";
@@ -85,7 +86,8 @@ export const SYSTEM_ACTOR: Omit<User, "passwordHash"> = { id: "usr-system", name
 /** Best effort: a failed reminder never breaks the action that caused it. */
 export async function notifyStudent(studentId: string, subject: string, body: string, important = false): Promise<boolean> {
   try {
-    await sendMessageService(SYSTEM_ACTOR, { audience: { type: "STUDENTS", studentIds: [studentId] }, subject: subject.slice(0, 120), body, priority: important ? "IMPORTANT" : "NORMAL", allowReplies: false });
+    const sent = await sendMessageService(SYSTEM_ACTOR, { audience: { type: "STUDENTS", studentIds: [studentId] }, subject: subject.slice(0, 120), body, priority: important ? "IMPORTANT" : "NORMAL", allowReplies: false });
+    if (trackingTestRecords()) for (const c of sent) createdDuringTests.conversations.add(c.id);
     return true;
   } catch (error) {
     console.warn(`[phase4] could not message ${studentId}: ${(error as Error).message}`);

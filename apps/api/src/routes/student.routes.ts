@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { studentActivityHandler } from "../controllers/activity.controller.js";
 import {
   deleteStudentPhotoHandler,
   getStudentByIdHandler,
@@ -27,6 +28,8 @@ router.get("/:id", authenticate, requireSelfOrPermission("STUDENT_RECORDS_VIEW")
 router.get("/:id/readiness", authenticate, requireSelfOrPermission("STUDENT_RECORDS_VIEW"), getStudentReadinessHandler);
 router.get("/:id/tier", authenticate, requireSelfOrPermission("STUDENT_RECORDS_VIEW"), getStudentTierHandler);
 router.get("/:id/training", authenticate, requireSelfOrPermission("STUDENT_RECORDS_VIEW"), getStudentTrainingHandler);
+// E1: one student's history (tier changes, overrides, confirmations…) for mentors and Administrators
+router.get("/:id/activity", authenticate, requirePermission("STUDENT_SUPERVISE"), studentActivityHandler);
 router.get("/:id/delivery-record", authenticate, requireSelfOrPermission("STUDENT_RECORDS_VIEW"), getDeliveryRecordHandler);
 
 // Interactive training update (the student themself, or a mentor/coordinator/faculty/admin)
