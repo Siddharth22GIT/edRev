@@ -1,17 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CodeBoxes, softField } from "@/components/login/auth-ui";
 import { IconCheckCircle, IconMail } from "@/components/ui/icons";
 import { API_BASE } from "@/lib/api";
 
 // Email codes (docs/modules/email-codes.md): the shared "Enter the 6-digit code" pieces. These are public
 // pages before sign-in, so they call the API without a token (like the sign-up form).
 
-export const fieldCls =
-  "mt-1.5 w-full rounded-xl border border-[#E6E6E6] bg-[#F7F7F6] px-4 py-2.5 text-sm text-[#30343B] placeholder-[#8C93A0] outline-none transition focus:border-[#3978B8] focus:bg-white focus:ring-2 focus:ring-[#C2DCF2]";
+export const fieldCls = `mt-1.5 ${softField}`;
 export const labelCls = "block text-xs font-bold uppercase tracking-wider text-[#666D7A]";
 export const primaryBtn =
-  "w-full rounded-xl bg-[#F2A65A] py-3 text-sm font-bold text-[#30343B] shadow-sm ring-1 ring-[#FBD7B3] transition hover:bg-[#E59443] hover:shadow-[0_8px_20px_-6px_rgba(242,166,90,0.7)] active:scale-[0.99] disabled:opacity-50";
+  "w-full rounded-xl bg-[#F2A65A] py-3.5 text-sm font-bold text-[#30343B] shadow-sm ring-1 ring-[#FBD7B3] transition hover:bg-[#E59443] hover:shadow-[0_8px_20px_-6px_rgba(242,166,90,0.7)] active:scale-[0.99] disabled:opacity-50";
 
 /** POST to a public auth endpoint; throws with the API's message on failure. */
 export async function postPublic(path: string, body: unknown): Promise<{ message?: string; data?: unknown }> {
@@ -34,19 +34,7 @@ export function useResendTimer(startOnMount = true) {
 
 /** One input for the 6 digits: numbers only, OTP autofill on phones, spaced mono digits. */
 export function CodeInput({ value, onChange, id = "email-code" }: { value: string; onChange: (code: string) => void; id?: string }) {
-  return (
-    <input
-      aria-label="6-digit code"
-      autoComplete="one-time-code"
-      className={`${fieldCls} text-center font-mono text-2xl font-bold tracking-[0.5em]`}
-      id={id}
-      inputMode="numeric"
-      maxLength={7}
-      onChange={(e) => onChange(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
-      placeholder="••••••"
-      value={value}
-    />
-  );
+  return <CodeBoxes id={id} onChange={onChange} value={value} />;
 }
 
 /** "Sent to x. Check Junk" note (MAIL-03). */
