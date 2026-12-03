@@ -230,3 +230,125 @@ html[data-reduce-motion="true"] *::after {
   animation: none !important;
   transition: none !important;
 }
+
+
+/* ------------------------------------------------------------------------------------------------
+   Dark mode (docs/modules/dark-mode.md). Set on <html data-theme="dark"> by AppShell (workspace only).
+   1) Token colours (brand-*) are re-pointed to dark values.
+   2) Older screens use hard-coded hex classes, so the common ones are re-mapped here. Brand orange
+      with charcoal text stays exactly as it is (text on orange is always charcoal).
+   ------------------------------------------------------------------------------------------------ */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  background-color: #12151A;
+  --brand-orange-light: 44 33 22;
+  --brand-orange-border: 92 64 33;
+  --brand-blue-light: 22 34 48;
+  --brand-blue-border: 44 72 104;
+  --brand-bg: 18 21 26;
+  --brand-card: 28 32 39;
+  --brand-text: 230 232 235;
+  --brand-text-muted: 163 170 183;
+  --brand-text-light: 124 132 147;
+  --brand-border: 44 50 59;
+  --brand-border-dark: 63 71 82;
+  --shadow-panel: 0 4px 16px -2px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.35);
+  --shadow-card-hover: 0 6px 20px -4px rgba(0, 0, 0, 0.5);
+  --shadow-dropdown: 0 10px 25px -5px rgba(0, 0, 0, 0.55);
+}
+html[data-theme="dark"] body { background-color: #12151A; color: #E6E8EB; }
+
+/* surfaces */
+html[data-theme="dark"] .bg-white { background-color: #1C2027; }
+html[data-theme="dark"] .bg-\[\#F7F7F6\] { background-color: #232830; }
+html[data-theme="dark"] .bg-\[\#F1EFEC\] { background-color: #232830; }
+html[data-theme="dark"] .bg-\[\#FEF6EE\],
+html[data-theme="dark"] .bg-\[\#FEF1E4\] { background-color: #2A2118; }
+html[data-theme="dark"] .bg-\[\#EFF6FC\] { background-color: #16222F; }
+html[data-theme="dark"] .bg-\[\#E6E6E6\] { background-color: #343B45; }
+html[data-theme="dark"] .bg-slate-100 { background-color: #232830; }
+html[data-theme="dark"] .hover\:bg-\[\#FEF6EE\]:hover,
+html[data-theme="dark"] .hover\:bg-\[\#F7F7F6\]:hover { background-color: #2A2118; }
+html[data-theme="dark"] .bg-white\/70,
+html[data-theme="dark"] .bg-white\/95 { background-color: rgba(28, 32, 39, 0.92); }
+
+/* text */
+html[data-theme="dark"] .text-\[\#30343B\] { color: #E6E8EB; }
+html[data-theme="dark"] .text-\[\#666D7A\] { color: #A3AAB7; }
+html[data-theme="dark"] .text-\[\#8C93A0\] { color: #7C8493; }
+html[data-theme="dark"] .text-\[\#3978B8\],
+html[data-theme="dark"] .text-\[\#2F659C\] { color: #7FB2E5; }
+html[data-theme="dark"] .text-\[\#204D7D\] { color: #9CC4EC; }
+html[data-theme="dark"] .text-\[\#C27803\] { color: #F2A65A; }
+html[data-theme="dark"] .text-slate-700 { color: #C5CAD3; }
+/* charcoal text on orange fills stays charcoal */
+html[data-theme="dark"] .bg-\[\#F2A65A\].text-\[\#30343B\],
+html[data-theme="dark"] .bg-\[\#E59443\].text-\[\#30343B\],
+html[data-theme="dark"] .bg-brand-orange.text-\[\#30343B\],
+html[data-theme="dark"] .bg-\[\#F2A65A\] .text-\[\#30343B\],
+html[data-theme="dark"] .bg-brand-orange .text-\[\#30343B\] { color: #30343B; }
+html[data-theme="dark"] .bg-\[\#F2A65A\],
+html[data-theme="dark"] .bg-brand-orange { color: #30343B; }
+
+/* borders, rings, dividers */
+html[data-theme="dark"] .border-\[\#E6E6E6\],
+html[data-theme="dark"] .border-\[\#D1D5DB\] { border-color: #2C323B; }
+html[data-theme="dark"] .ring-\[\#E6E6E6\],
+html[data-theme="dark"] .ring-\[\#D1D5DB\] { --tw-ring-color: #2C323B; }
+html[data-theme="dark"] .divide-\[\#E6E6E6\] > :not([hidden]) ~ :not([hidden]) { border-color: #2C323B; }
+html[data-theme="dark"] .border-\[\#FBD7B3\] { border-color: #5C4021; }
+html[data-theme="dark"] .ring-\[\#FBD7B3\] { --tw-ring-color: #5C4021; }
+html[data-theme="dark"] .border-\[\#C2DCF2\] { border-color: #2C4868; }
+html[data-theme="dark"] .ring-\[\#C2DCF2\] { --tw-ring-color: #2C4868; }
+
+/* form controls */
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea { color-scheme: dark; }
+html[data-theme="dark"] input::placeholder,
+html[data-theme="dark"] textarea::placeholder { color: #7C8493; }
+
+/* status colours (rose / emerald / amber / violet): dark fills with light text, same meaning */
+html[data-theme="dark"] .bg-rose-50,
+html[data-theme="dark"] .bg-rose-50\/60,
+html[data-theme="dark"] .bg-rose-50\/70 { background-color: #2D1A1F; }
+html[data-theme="dark"] .bg-rose-100 { background-color: #3A2128; }
+html[data-theme="dark"] .text-rose-600,
+html[data-theme="dark"] .text-rose-700,
+html[data-theme="dark"] .text-rose-800,
+html[data-theme="dark"] .text-rose-900 { color: #FDA4AF; }
+html[data-theme="dark"] .border-rose-200,
+html[data-theme="dark"] .border-rose-300 { border-color: #5A2A33; }
+html[data-theme="dark"] .ring-rose-200 { --tw-ring-color: #5A2A33; }
+html[data-theme="dark"] .bg-emerald-50,
+html[data-theme="dark"] .bg-emerald-50\/70 { background-color: #14281F; }
+html[data-theme="dark"] .bg-emerald-100 { background-color: #1B3A2B; }
+html[data-theme="dark"] .text-emerald-600,
+html[data-theme="dark"] .text-emerald-700,
+html[data-theme="dark"] .text-emerald-800,
+html[data-theme="dark"] .text-emerald-900 { color: #6EE7B7; }
+html[data-theme="dark"] .border-emerald-200 { border-color: #1F4D38; }
+html[data-theme="dark"] .ring-emerald-200 { --tw-ring-color: #1F4D38; }
+html[data-theme="dark"] .bg-amber-50,
+html[data-theme="dark"] .bg-amber-50\/60 { background-color: #2B2210; }
+html[data-theme="dark"] .bg-amber-100 { background-color: #3A2D12; }
+html[data-theme="dark"] .text-amber-700,
+html[data-theme="dark"] .text-amber-800,
+html[data-theme="dark"] .text-amber-900 { color: #FCD34D; }
+html[data-theme="dark"] .border-amber-200 { border-color: #5C4A14; }
+html[data-theme="dark"] .ring-amber-200 { --tw-ring-color: #5C4A14; }
+html[data-theme="dark"] .bg-purple-50,
+html[data-theme="dark"] .bg-violet-50 { background-color: #221A33; }
+html[data-theme="dark"] .bg-purple-100 { background-color: #2E2347; }
+html[data-theme="dark"] .text-purple-800,
+html[data-theme="dark"] .text-violet-800 { color: #C4B5FD; }
+html[data-theme="dark"] .ring-purple-200,
+html[data-theme="dark"] .ring-violet-200 { --tw-ring-color: #3E2F66; }
+html[data-theme="dark"] .ring-slate-300 { --tw-ring-color: #3F4752; }
+
+/* token colours that flip with the theme but sit next to a fixed colour */
+html[data-theme="dark"] .bg-brand-orange.text-brand-text,
+html[data-theme="dark"] .bg-brand-orange .text-brand-text,
+html[data-theme="dark"] .bg-brand-orange-hover.text-brand-text { color: #30343B; }
+html[data-theme="dark"] .bg-brand-text.text-white { color: #12151A; } /* light pill in dark mode needs dark text */

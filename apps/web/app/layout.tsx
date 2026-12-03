@@ -20,7 +20,15 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html className={`${sans.variable} ${mono.variable}`} lang="en">
+    <html className={`${sans.variable} ${mono.variable}`} lang="en" suppressHydrationWarning>
+      <head>
+        {/* Paints the saved theme on the first frame (workspace pages only; the login page stays light) */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem("revalanche-theme")==="dark"&&!location.pathname.startsWith("/login"))document.documentElement.dataset.theme="dark"}catch(e){}`,
+          }}
+        />
+      </head>
       <body>
         <AuthProvider>
           <ToastProvider>{children}</ToastProvider>

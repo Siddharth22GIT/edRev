@@ -35,7 +35,7 @@ export function Sidebar({ open, onNavigate, collapsed = false, onToggleCollapsed
   return (
     <aside
       aria-label="Workspace"
-      className={`fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col border-r border-brand-border bg-brand-card text-brand-text shadow-lg transition-[transform,width] duration-200 lg:translate-x-0 lg:shadow-none ${
+      className={`print:hidden fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col border-r border-brand-border bg-brand-card text-brand-text shadow-lg transition-[transform,width] duration-200 lg:translate-x-0 lg:shadow-none ${
         collapsed ? "lg:w-[var(--rail-width-collapsed)]" : "lg:w-[var(--rail-width)]"
       } ${open ? "translate-x-0" : ""}`}
     >

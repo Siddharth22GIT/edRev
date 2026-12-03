@@ -430,6 +430,7 @@ const userSchema = new Schema<User>(
       reduceMotion: { type: Boolean },
       showBadges: { type: Boolean },
       navCollapsed: { type: Boolean }, // U3: optional; absent = expanded
+      darkMode: { type: Boolean }, // optional; absent = light
     },
   },
   { timestamps: true }

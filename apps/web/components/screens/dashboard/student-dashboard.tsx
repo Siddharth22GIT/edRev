@@ -24,6 +24,7 @@ import { TabCard } from "@/components/ui/tab-card";
 import { TierBadge } from "@/components/ui/tier-badge";
 import { currentStage, JourneyStepper, MountainProgress } from "@/components/student/journey";
 import { ProfileCompletenessCard } from "@/components/profile/profile-completeness-card";
+import { AchievementsCard } from "@/components/achievements/achievements-card";
 import { MyWeekCard } from "@/components/hours/my-week-card";
 import { SlaChip } from "@/components/safeguards/sla-chip";
 import {
@@ -186,32 +187,9 @@ export function StudentDashboard() {
 
       <NextStep forMe={forMe} readiness={readiness} studentId={studentId} />
 
-      <div className="grid grid-cols-1 gap-x-6 gap-y-8 md:grid-cols-2 xl:grid-cols-3">
-        <CardBoundary title="My training">
-          <TrainingCard readiness={readiness} studentId={studentId} />
-        </CardBoundary>
-        <CardBoundary title="Active projects">
-          <ActiveProjectsCard projects={projects} readiness={readiness} />
-        </CardBoundary>
-        <CardBoundary title="My week">
-          <MyWeekCard studentId={studentId} />
-        </CardBoundary>
-        <CardBoundary title="Deadlines">
-          <DeadlinesCard blackouts={blackouts} forMe={forMe} projects={projects} />
-        </CardBoundary>
-        <CardBoundary className="xl:col-span-2" title="Opportunities for you">
-          <OpportunitiesCard forMe={forMe} opportunities={opportunities} readiness={readiness} tierKnown={Boolean(student)} />
-        </CardBoundary>
-        <CardBoundary title="Earnings">
-          <EarningsCard earnings={earnings} onLog={logEarning ? () => runQuickAction(logEarning, pathname, router.push) : undefined} />
-        </CardBoundary>
-        <CardBoundary title="Messages">
-          <InboxCard inbox={inbox} kind="DIRECT" viewer="student" />
-        </CardBoundary>
-        <CardBoundary title="Announcements">
-          <InboxCard inbox={inbox} kind="ANNOUNCEMENT" viewer="student" />
-        </CardBoundary>
-        <CardBoundary title="Tier climb">
+      {/* Bento layout: wide tiles (2 of 4 columns) for the big stories, single tiles for quick facts */}
+      <div className="grid grid-cols-1 gap-x-6 gap-y-8 md:grid-cols-2 xl:grid-cols-4">
+        <CardBoundary className="xl:col-span-2" title="Tier climb">
           {/* Falls back to the cached profile, so it still shows if the readiness request failed */}
           <TabCard
             error={student ? null : readiness.error}
@@ -225,13 +203,39 @@ export function StudentDashboard() {
             {student && <MountainProgress progress={readiness.data?.training.progressPercentage ?? student.trainingProgress} tier={student.tier} />}
           </TabCard>
         </CardBoundary>
+        <CardBoundary title="My week">
+          <MyWeekCard studentId={studentId} />
+        </CardBoundary>
+        <CardBoundary title="Active projects">
+          <ActiveProjectsCard projects={projects} readiness={readiness} />
+        </CardBoundary>
+        <CardBoundary className="xl:col-span-2" title="Opportunities for you">
+          <OpportunitiesCard forMe={forMe} opportunities={opportunities} readiness={readiness} tierKnown={Boolean(student)} />
+        </CardBoundary>
+        <CardBoundary title="Deadlines">
+          <DeadlinesCard blackouts={blackouts} forMe={forMe} projects={projects} />
+        </CardBoundary>
+        <CardBoundary title="Earnings">
+          <EarningsCard earnings={earnings} onLog={logEarning ? () => runQuickAction(logEarning, pathname, router.push) : undefined} />
+        </CardBoundary>
+        <CardBoundary className="xl:col-span-2" title="Achievements">
+          <AchievementsCard studentId={studentId} />
+        </CardBoundary>
+        <CardBoundary title="My training">
+          <TrainingCard readiness={readiness} studentId={studentId} />
+        </CardBoundary>
+        <CardBoundary title="Messages">
+          <InboxCard inbox={inbox} kind="DIRECT" viewer="student" />
+        </CardBoundary>
+        <CardBoundary className="xl:col-span-2" title="Announcements">
+          <InboxCard inbox={inbox} kind="ANNOUNCEMENT" viewer="student" />
+        </CardBoundary>
+        <CardBoundary className="xl:col-span-2" title="Your journey">
+          <TabCard error={readiness.error} loading={readiness.loading} onRetry={readiness.retry} title="Your journey">
+            {readiness.data && <JourneyStepper stage={currentStage(readiness.data.student, readiness.data.training.progressPercentage)} />}
+          </TabCard>
+        </CardBoundary>
       </div>
-
-      <CardBoundary title="Your journey">
-        <TabCard error={readiness.error} loading={readiness.loading} onRetry={readiness.retry} title="Your journey">
-          {readiness.data && <JourneyStepper stage={currentStage(readiness.data.student, readiness.data.training.progressPercentage)} />}
-        </TabCard>
-      </CardBoundary>
     </div>
   );
 }

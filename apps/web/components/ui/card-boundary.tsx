@@ -22,6 +22,7 @@ export class CardBoundary extends Component<{ title: string; className?: string;
     if (this.state.failed) {
       return <TabCard className={this.props.className} error="This card couldn't be shown." onRetry={() => this.setState({ failed: false })} title={this.props.title} />;
     }
-    return this.props.children;
+    // A wrapper only when the card asks for a grid size (e.g. a wide tile); it stretches the card to the row height
+    return this.props.className ? <div className={`${this.props.className} [&>*]:h-full`}>{this.props.children}</div> : this.props.children;
   }
 }

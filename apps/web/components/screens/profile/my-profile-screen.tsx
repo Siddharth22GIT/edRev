@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { can, PERMISSIONS, type Permission, type StudentReadinessSummary } from "@edurev/types";
 import { PhotoUploader } from "@/components/profile/photo-uploader";
+import { AchievementsCard } from "@/components/achievements/achievements-card";
 import { AboutCard, ProfileCompletenessCard } from "@/components/profile/profile-completeness-card";
 import { currentStage, JourneyStepper, MountainProgress } from "@/components/student/journey";
 import { Avatar } from "@/components/ui/avatar";
@@ -243,6 +244,7 @@ function StudentProfile() {
         <div className="grid gap-6 lg:grid-cols-[1fr_minmax(280px,380px)]">
           <AboutCard officialCgpa={officialCgpa} student={student} />
           <ProfileCompletenessCard compact student={student} />
+          <AchievementsCard className="lg:col-span-2" studentId={student.id} />
         </div>
       )}
 

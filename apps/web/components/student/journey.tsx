@@ -66,27 +66,67 @@ function nextTier(tier: Tier): Tier | null {
   return rank < 4 ? (`TIER_${rank + 1}` as Tier) : null;
 }
 
-/** Tier progress drawn as a climb up the logo's mountain. */
+const CAMPS: Tier[] = ["TIER_1", "TIER_2", "TIER_3", "TIER_4"];
+// The route runs up the front mountain from base camp (22,134) to the summit (168,26)
+const BASE = { x: 22, y: 134 };
+const SUMMIT = { x: 168, y: 26 };
+const at = (t: number) => ({ x: BASE.x + (SUMMIT.x - BASE.x) * t, y: BASE.y + (SUMMIT.y - BASE.y) * t });
+
+/**
+ * Tier progress drawn as a climb: four camps (Starter, Skilled, Advanced, Elite) along the route to the summit.
+ * The climber sits between the current tier's camp and the next one, `progress` (0-100) of the way. Colours come
+ * from the theme tokens, so it also works in dark mode. Official tier changes are still made by an Administrator.
+ */
 export function MountainProgress({ tier, progress }: { tier: Tier; progress: number }) {
   const pct = Math.min(100, Math.max(0, Math.round(progress)));
   const next = nextTier(tier);
-  // Climber follows the left ridge from the base (10,86) to the summit (100,16)
-  const x = 10 + (90 * pct) / 100;
-  const y = 86 - (70 * pct) / 100;
+  const rank = Number(tier.split("_")[1]);
+  const t = next ? (rank - 1 + pct / 100) / 3 : 1;
+  const climber = at(t);
 
   return (
-    <div className="flex items-center gap-4">
-      <svg aria-hidden="true" className="h-24 w-36 shrink-0" viewBox="0 0 180 96">
-        <path d="M60 96 L120 30 L180 96 Z" fill="#C2DCF2" />
-        <path d="M0 96 L100 16 L170 96 Z" fill="#E6E6E6" />
-        <path d="M10 86 L100 16" fill="none" stroke="#F2A65A" strokeDasharray={`${(pct / 100) * 114} 200`} strokeLinecap="round" strokeWidth="4" />
-        <path d="M100 16 L92 23 L97 22 L100 25 L104 21 L108 23 Z" fill="#FEF6EE" stroke="#FBD7B3" strokeWidth="1" />
-        <circle cx={x} cy={y} fill="#3978B8" r="6" stroke="#FFFFFF" strokeWidth="2.5" />
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+      <svg aria-label={`Climb progress: ${TIER_INFO[tier].name} tier, ${pct}% of the way to ${next ? TIER_INFO[next].name : "the summit"}`} className="h-40 w-full max-w-[20rem] shrink-0" role="img" viewBox="0 0 220 150">
+        {/* sun */}
+        <circle className="fill-brand-orange" cx="196" cy="22" opacity="0.9" r="9" />
+        {/* far range and front mountain */}
+        <path className="fill-brand-blue-border" d="M96 144 L150 62 L190 108 L214 144 Z" />
+        <path className="fill-brand-border" d="M2 144 L168 26 L218 144 Z" />
+        <path className="fill-brand-card" d="M168 26 L150 40 L160 38 L168 46 L177 37 L187 40 Z" opacity="0.95" />
+        {/* the route: dashed ahead, solid orange behind */}
+        <line className="stroke-brand-text-light" opacity="0.6" strokeDasharray="3 5" strokeLinecap="round" strokeWidth="2.5" x1={BASE.x} x2={SUMMIT.x} y1={BASE.y} y2={SUMMIT.y} />
+        <line stroke="#F2A65A" strokeLinecap="round" strokeWidth="4" x1={BASE.x} x2={climber.x} y1={BASE.y} y2={climber.y} />
+        {/* camps */}
+        {CAMPS.map((camp, i) => {
+          const p = at(i / 3);
+          const reached = i + 1 <= rank;
+          return <circle className={reached ? "fill-brand-blue" : "fill-brand-card"} cx={p.x} cy={p.y} key={camp} r="5" stroke={reached ? "#2F659C" : "#8C93A0"} strokeWidth="1.5" />;
+        })}
+        {/* summit flag */}
+        <line stroke="#30343B" strokeWidth="1.5" x1={SUMMIT.x} x2={SUMMIT.x} y1={SUMMIT.y - 2} y2={SUMMIT.y - 16} />
+        <path d="M168 10 L182 14 L168 18 Z" fill="#F2A65A" />
+        {/* climber */}
+        <circle cx={climber.x} cy={climber.y} fill="#F2A65A" r="7.5" stroke="#FFFFFF" strokeWidth="2.5" />
+        <circle cx={climber.x} cy={climber.y} fill="#30343B" r="2.5" />
       </svg>
-      <div>
-        <p className="text-2xl font-extrabold text-[#30343B]">{pct}%</p>
-        <p className="text-xs font-semibold text-[#666D7A]">{next ? `of the climb to ${next.replace("_", " ")} · ${TIER_INFO[next].name}` : "Top tier reached · Elite"}</p>
-        <p className="mt-1 text-[11px] text-[#8C93A0]">Official tier changes are made by an Administrator.</p>
+      <div className="min-w-[12rem] flex-1">
+        <p className="num text-3xl font-extrabold text-[#30343B]">{pct}%</p>
+        <p className="text-xs font-semibold text-[#666D7A]">{next ? `of the climb to ${next.replace("_", " ")} · ${TIER_INFO[next].name}` : "Summit reached · Elite"}</p>
+        <ol className="mt-3 space-y-1.5">
+          {CAMPS.map((camp, i) => {
+            const state = i + 1 < rank ? "done" : i + 1 === rank ? "here" : "ahead";
+            return (
+              <li className="flex items-center gap-2 text-xs" key={camp}>
+                <span className={`h-2.5 w-2.5 rounded-full ${state === "ahead" ? "bg-[#D1D5DB]" : "bg-[#3978B8]"} ${state === "here" ? "ring-4 ring-[#C2DCF2]" : ""}`} />
+                <span className={state === "here" ? "font-extrabold text-[#30343B]" : state === "done" ? "font-semibold text-[#2F659C]" : "text-[#8C93A0]"}>
+                  Camp {i + 1} · {TIER_INFO[camp].name}
+                  {state === "here" ? " (you are here)" : ""}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+        <p className="mt-2 text-[11px] text-[#8C93A0]">Official tier changes are made by an Administrator.</p>
       </div>
     </div>
   );
