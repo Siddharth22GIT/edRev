@@ -67,15 +67,18 @@ export function PortfolioScreen({ studentId }: { studentId: string }) {
       <Card className="overflow-hidden">
         <div className="h-20 bg-gradient-to-r from-[#30343B] via-[#2B3F58] to-[#204D7D]" />
         <div className="px-6 pb-6">
-          <div className="-mt-10 flex flex-wrap items-end gap-4">
-            <Avatar initials={student.initials} name={student.name} photoUrl={student.photoUrl} ring size={80} />
-            <div className="min-w-0 pb-1">
+          {/* Only the photo overlaps the banner; the name starts below its edge so it is readable in light and dark */}
+          <div className="flex flex-wrap items-start gap-4">
+            <div className="-mt-10 shrink-0">
+              <Avatar initials={student.initials} name={student.name} photoUrl={student.photoUrl} ring size={80} />
+            </div>
+            <div className="min-w-0 pt-3">
               <h1 className="text-2xl font-extrabold tracking-tight text-brand-text">{student.name}</h1>
               <p className="text-sm text-brand-text-muted">
                 {student.course} · {student.program} · Year {student.year}
               </p>
             </div>
-            <div className="pb-1 sm:ml-auto">
+            <div className="pt-3 sm:ml-auto">
               <TierBadge tier={student.tier} />
             </div>
           </div>
