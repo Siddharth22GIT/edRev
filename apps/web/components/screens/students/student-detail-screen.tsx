@@ -136,12 +136,20 @@ export function StudentDetailScreen({ id }: { id: string }) {
         title={student.name}
         description={`${student.email} · Joined ${formatDate(student.joinedAt)}`}
         action={
-          <Link href={`/students/${student.id}/tier`}>
-            <Button variant="secondary">
-              <span>View Tier Details</span>
-              <IconArrowRight size={14} />
-            </Button>
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href={user?.role === "STUDENT" ? "/portfolio" : `/students/${student.id}/portfolio`}>
+              <Button variant="secondary">
+                <span>Portfolio</span>
+                <IconArrowRight size={14} />
+              </Button>
+            </Link>
+            <Link href={`/students/${student.id}/tier`}>
+              <Button variant="secondary">
+                <span>View Tier Details</span>
+                <IconArrowRight size={14} />
+              </Button>
+            </Link>
+          </div>
         }
       />
 

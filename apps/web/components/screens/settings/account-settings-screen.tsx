@@ -65,6 +65,7 @@ function AccountCard() {
 const preferenceRows: { key: keyof UserPreferences; title: string; description: string }[] = [
   { key: "celebrations", title: "Celebration effects", description: "A short snow burst when a bid is placed, work is allocated or an earning is verified." },
   { key: "reduceMotion", title: "Reduce animations", description: "Turn off page fades, slide-ins and animated charts." },
+  { key: "darkMode", title: "Dark mode", description: "A darker theme for the workspace, easier on the eyes at night. Also on the moon button in the top bar." },
   { key: "showBadges", title: "Menu count badges", description: "Show how many items are waiting for you next to Earnings, Opportunities and Proposals." },
 ];
 

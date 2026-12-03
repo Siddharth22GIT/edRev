@@ -12,6 +12,7 @@ import { API_BASE } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { quickActionsFor, runQuickAction } from "@/lib/quick-actions";
 import { NotificationBell } from "./notification-bell";
+import { ThemeToggle } from "./theme-toggle";
 import { ProfileMenu } from "./profile-menu";
 
 export function Topbar({ onMenuClick, onOpenSearch }: { onMenuClick: () => void; onOpenSearch: () => void }) {
@@ -47,7 +48,7 @@ export function Topbar({ onMenuClick, onOpenSearch }: { onMenuClick: () => void;
   }, []);
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-[#E6E6E6] bg-white/95 px-4 backdrop-blur lg:px-8 shadow-xs">
+    <header className="print:hidden sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-[#E6E6E6] bg-white/95 px-4 backdrop-blur lg:px-8 shadow-xs">
       <button
         aria-label="Open navigation"
         className="rounded-lg p-2 text-[#666D7A] hover:bg-[#F7F7F6] lg:hidden"
@@ -75,6 +76,7 @@ export function Topbar({ onMenuClick, onOpenSearch }: { onMenuClick: () => void;
       </div>
 
       <div className="ml-auto flex items-center gap-3">
+        {user && <ThemeToggle />}
         {user && <NotificationBell />}
         {actions.length > 0 && (
           <div className="relative" ref={newMenuRef}>

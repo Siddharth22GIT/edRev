@@ -1,6 +1,7 @@
 import { can, type Role } from "@edurev/types";
 import {
   IconAnalytics,
+  IconBriefcase,
   IconClock,
   IconDashboard,
   IconEarnings,
@@ -33,6 +34,8 @@ export const navigation: NavigationItem[] = [
     // Students record their own earnings; only institutional roles may read the ledger (API returns 403 otherwise)
     visibleTo: (role) => can(role, "EARNINGS_SUBMIT") || can(role, "EARNINGS_VIEW_ALL"),
   },
+  // Students: their own verified work, skills and badges (staff open a student's portfolio from the Students page)
+  { href: "/portfolio", label: "Portfolio", icon: IconBriefcase, visibleTo: (role) => role === "STUDENT" },
   { href: "/proposals", label: "Proposals", icon: IconProposals },
   { href: "/safeguards", label: "Safeguards", icon: IconSafeguards },
   { href: "/analytics", label: "Analytics", icon: IconAnalytics, visibleTo: (role) => can(role, "ANALYTICS_VIEW") },

@@ -19,7 +19,7 @@ export function BottomNav({ onOpenSearch, onOpenMenu }: { onOpenSearch: () => vo
   return (
     <nav
       aria-label="Quick navigation"
-      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-[#E6E6E6] bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      className="print:hidden fixed inset-x-0 bottom-0 z-30 flex border-t border-[#E6E6E6] bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
     >
       {items.map((item) => {
         const current = isCurrentRoute(pathname, item.href);

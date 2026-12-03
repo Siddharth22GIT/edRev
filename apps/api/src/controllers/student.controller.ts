@@ -12,6 +12,7 @@ import {
 } from "../services/student.service.js";
 import { can, type StudentProfileUpdate } from "@edurev/types";
 import { ownStudentId } from "../middleware/auth.middleware.js";
+import { getAchievementsService, getPortfolioService } from "../services/portfolio.service.js";
 import { changeOfficialTierService } from "../services/tier.service.js";
 import { logActivity } from "../services/activity.service.js";
 import { reviewTier } from "./delivery.controller.js";
@@ -240,5 +241,33 @@ export async function deleteStudentPhotoHandler(req: Request, res: Response): Pr
     res.json({ data, message: "Profile photo removed." });
   } catch (err: any) {
     errorResponse(res, err.message || "Failed to remove photo.", err.statusCode || 400);
+  }
+}
+
+/** Achievement badges, computed on read (never stored). */
+export async function getStudentAchievementsHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await getAchievementsService(getParam(req.params.id));
+    if (!data) {
+      errorResponse(res, "Student not found.", 404);
+      return;
+    }
+    res.json({ data });
+  } catch (err: any) {
+    errorResponse(res, err.message || "Error fetching achievements.", 500);
+  }
+}
+
+/** The student's portfolio: verified deliveries, skills, links and badges (no money, CGPA or contact details). */
+export async function getStudentPortfolioHandler(req: Request, res: Response): Promise<void> {
+  try {
+    const data = await getPortfolioService(getParam(req.params.id));
+    if (!data) {
+      errorResponse(res, "Student not found.", 404);
+      return;
+    }
+    res.json({ data });
+  } catch (err: any) {
+    errorResponse(res, err.message || "Error fetching portfolio.", 500);
   }
 }

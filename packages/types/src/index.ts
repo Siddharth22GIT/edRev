@@ -40,7 +40,7 @@ export interface Proposal { id: string; title: string; studentName: string; oppo
 export interface Safeguard { id: string; name: string; description: string; status: "healthy" | "attention" | "blocked"; owner: string; lastCheckedAt: string; /** G7: the rule behind this card and how many active students it blocks / warns right now. */ rule?: SafeguardRuleId; hard?: boolean; blockedCount?: number; warnedCount?: number; checkedStudents?: number; }
 export interface SettingsSummary { organizationName: string; notificationEmail: string; weeklyDigestEnabled: boolean; timezone: string; signupEnabled?: boolean; allowedSignupDomains?: string[]; /** G1: safeguard limits (defaults: DEFAULT_SAFEGUARD_LIMITS). */ safeguardLimits?: SafeguardLimits; /** Sign-up details: course → program list edited by an Administrator (default: DEFAULT_SIGNUP_CATALOG). */ signupCatalog?: SignupCatalog; /** A2: rupees per unit for each allowed currency (default: DEFAULT_EXCHANGE_RATES). */ exchangeRates?: Partial<Record<string, number>>; }
 /** Personal app preferences, saved per account. */
-export interface UserPreferences { celebrations: boolean; reduceMotion: boolean; showBadges: boolean; /** U3: the workspace icon rail is collapsed. Optional and not in the defaults, so older responses keep their shape. */ navCollapsed?: boolean; }
+export interface UserPreferences { celebrations: boolean; reduceMotion: boolean; showBadges: boolean; /** U3: the workspace icon rail is collapsed. Optional and not in the defaults, so older responses keep their shape. */ navCollapsed?: boolean; /** Dark theme for the workspace. Optional and not in the defaults, so older responses keep their shape. */ darkMode?: boolean; }
 export const DEFAULT_USER_PREFERENCES: UserPreferences = { celebrations: true, reduceMotion: false, showBadges: true };
 /** Accounts created before self sign-up have no status and count as ACTIVE. */
 export type AccountStatus = "ACTIVE" | "PENDING_APPROVAL" | "REJECTED";
@@ -113,3 +113,4 @@ export * from "./activity";
 export * from "./recommend";
 import type { SignupCatalog } from "./signup-catalog";
 
+export * from "./badges";

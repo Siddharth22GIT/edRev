@@ -170,5 +170,20 @@ describe("Account & Institutional Settings Suite", () => {
       assert.strictEqual(expanded.status, 200);
       assert.strictEqual(expanded.json.data.navCollapsed, false);
     });
+
+    it("dark mode: saves darkMode as a true/false preference and leaves the others alone", async () => {
+      assert.strictEqual((await raw("PATCH", "/auth/me/preferences", undefined, { darkMode: true })).status, 401);
+      assert.strictEqual((await raw("PATCH", "/auth/me/preferences", selfToken, { darkMode: "dark" })).status, 400);
+
+      const before = (await raw("GET", "/auth/me", selfToken)).json.user.preferences;
+      const dark = await raw("PATCH", "/auth/me/preferences", selfToken, { darkMode: true });
+      assert.strictEqual(dark.status, 200);
+      assert.strictEqual(dark.json.data.darkMode, true);
+      assert.strictEqual(dark.json.data.celebrations, before.celebrations, "other preferences untouched");
+      assert.strictEqual((await raw("GET", "/auth/me", selfToken)).json.user.preferences.darkMode, true);
+
+      const light = await raw("PATCH", "/auth/me/preferences", selfToken, { darkMode: false });
+      assert.strictEqual(light.json.data.darkMode, false);
+    });
   });
 });
