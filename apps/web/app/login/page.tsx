@@ -4,15 +4,50 @@ import { useEffect, useState } from "react";
 import { ServerWakeBanner } from "@/components/layout/server-wake-banner";
 import { useRouter } from "next/navigation";
 import { AvalancheCanvas } from "@/components/login/avalanche-canvas";
+import { HeroCarousel, PasswordInput, softField, type HeroSlide } from "@/components/login/auth-ui";
 import { CountUp } from "@/components/login/count-up";
 import { VerifiedDone, VerifyEmailStep } from "@/components/login/email-code";
 import { ForgotPasswordForm } from "@/components/login/forgot-password";
 import { SignupForm } from "@/components/login/signup-form";
-import { IconArrowRight } from "@/components/ui/icons";
 import { LogoMark } from "@/components/ui/logo";
 import { useAuth } from "@/lib/auth-context";
 
-const journey = ["Train", "Bid", "Earn", "Grow"];
+// Hero slides (aggregate facts only: no rankings of students, no earnings figures)
+const slides: HeroSlide[] = [
+  {
+    kicker: "Train → Bid → Earn → Grow",
+    title: (
+      <>
+        Where student skills <span className="bg-gradient-to-r from-[#FBD7B3] via-[#F2A65A] to-[#E59443] bg-clip-text text-transparent">snowball</span> into real earnings.
+      </>
+    ),
+    body: "One workspace for training, curated client work, academic safeguards and verified earnings. Built for the institution, owned by the student.",
+    stats: [
+      { value: <CountUp delay={500} value={0} suffix="%" />, label: "commission taken" },
+      { value: <CountUp delay={500} value={4} />, label: "progression tiers" },
+      { value: <CountUp delay={500} value={10} suffix="h" />, label: "weekly cap in term protects study" },
+    ],
+  },
+  {
+    kicker: "The climb",
+    title: (
+      <>
+        Four tiers, one <span className="bg-gradient-to-r from-[#FBD7B3] via-[#F2A65A] to-[#E59443] bg-clip-text text-transparent">summit</span>.
+      </>
+    ),
+    body: "Everyone starts at Starter. Skilled, Advanced and Elite open up as your training, CGPA and confirmed deliveries grow. Only an administrator ever changes your official tier.",
+  },
+  {
+    kicker: "Study comes first",
+    title: <>Work that never costs you your semester.</>,
+    body: "Weekly hour caps, attendance and CGPA checks, and no new work in exam blackouts. The platform protects your academics before it offers you a project.",
+  },
+  {
+    kicker: "Fair by design",
+    title: <>No commission. No payment gateway.</>,
+    body: "You keep what you earn. Staff verify your freelance earnings, and the institution only ever sees aggregate numbers: there is no public leaderboard.",
+  },
+];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -96,54 +131,7 @@ export default function LoginPage() {
           </div>
 
           <div className="mt-14 max-w-xl xl:mt-20 [@media(max-height:800px)]:mt-8">
-            <div className="rise-in inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-bold text-[#FBD7B3] ring-1 ring-white/15 backdrop-blur [animation-delay:120ms]">
-              {journey.map((stage, i) => (
-                <span className="flex items-center gap-2" key={stage}>
-                  {stage}
-                  {i < journey.length - 1 && <IconArrowRight className="text-white/50" size={12} />}
-                </span>
-              ))}
-            </div>
-
-            <h1 className="rise-in mt-6 text-4xl font-extrabold leading-[1.1] tracking-tight text-white [animation-delay:220ms] xl:text-5xl">
-              Where student skills{" "}
-              <span className="bg-gradient-to-r from-[#FBD7B3] via-[#F2A65A] to-[#E59443] bg-clip-text text-transparent">snowball</span>{" "}
-              into real earnings.
-            </h1>
-
-            <p className="rise-in mt-5 max-w-md text-sm leading-relaxed text-[#C2DCF2] [animation-delay:320ms]">
-              One workspace for training, curated client work, academic safeguards and verified earnings. Built for the
-              institution, owned by the student.
-            </p>
-
-            <button
-              className="rise-in mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#FBD7B3] transition hover:text-white [animation-delay:380ms]"
-              onClick={() => switchMode("signup")}
-              type="button"
-            >
-              New here? Create your student account <IconArrowRight size={14} />
-            </button>
-
-            <dl className="rise-in mt-8 grid max-w-md grid-cols-3 gap-3 [animation-delay:420ms]">
-              <div className="rounded-2xl bg-white/10 px-4 py-3 ring-1 ring-white/15 backdrop-blur">
-                <dd className="text-2xl font-extrabold text-white">
-                  <CountUp delay={500} value={0} suffix="%" />
-                </dd>
-                <dt className="mt-0.5 text-[11px] font-semibold text-[#C2DCF2]">commission taken</dt>
-              </div>
-              <div className="rounded-2xl bg-white/10 px-4 py-3 ring-1 ring-white/15 backdrop-blur">
-                <dd className="text-2xl font-extrabold text-white">
-                  <CountUp delay={500} value={4} />
-                </dd>
-                <dt className="mt-0.5 text-[11px] font-semibold text-[#C2DCF2]">progression tiers</dt>
-              </div>
-              <div className="rounded-2xl bg-white/10 px-4 py-3 ring-1 ring-white/15 backdrop-blur">
-                <dd className="text-2xl font-extrabold text-white">
-                  <CountUp delay={500} value={10} suffix="h" />
-                </dd>
-                <dt className="mt-0.5 text-[11px] font-semibold text-[#C2DCF2]">weekly cap in term protects study</dt>
-              </div>
-            </dl>
+            <HeroCarousel slides={slides} />
           </div>
         </div>
 
@@ -154,21 +142,28 @@ export default function LoginPage() {
       </section>
 
       {/* SIGN-IN PANEL */}
-      <main className="flex min-h-screen items-center justify-center px-4 py-10 sm:px-8">
-        <div className="rise-in w-full max-w-lg space-y-7 rounded-2xl border border-[#E6E6E6] bg-white p-7 shadow-panel sm:p-8">
+      <main className="flex min-h-screen min-w-0 flex-col items-center justify-center overflow-x-hidden bg-[#FDF3EA] px-4 py-10 sm:px-8">
+        {/* Logo lockup above the card */}
+        <div className="rise-in mb-6 flex items-center gap-3">
+          <LogoMark className="logo-pop rounded-xl shadow-sm ring-2 ring-[#FBD7B3]" size={48} />
+          <div>
+            <span className="block text-xl font-extrabold leading-none tracking-tight text-[#30343B]">REVALANCHE</span>
+            <span className="mt-1 block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#C27803] sm:tracking-[0.3em]">Student operations workspace</span>
+          </div>
+        </div>
+        <div className="rise-in w-full max-w-lg space-y-6 rounded-3xl bg-white p-7 shadow-[0_20px_50px_-20px_rgba(194,120,3,0.25)] ring-1 ring-[#F6E3D0] sm:p-9">
           <div className="text-center">
-            <LogoMark className="logo-pop mx-auto rounded-2xl shadow-sm ring-2 ring-[#FBD7B3]" size={56} />
             <h2 className="mt-4 text-2xl font-extrabold tracking-tight text-[#30343B]">{mode === "signup" ? "Create your account" : mode === "forgot" ? "Forgot password" : "Welcome back"}</h2>
             <p className="mt-1 text-xs font-semibold text-[#3978B8]">
               {mode === "signup" ? "For students with an @lpu.in email" : mode === "forgot" ? "We'll help you back into your workspace" : "Sign in to your REVALANCHE workspace"}
             </p>
           </div>
 
-          <div className="grid grid-cols-2 rounded-xl bg-[#F7F7F6] p-1 ring-1 ring-[#E6E6E6]" role="tablist">
+          <div className="grid grid-cols-2 rounded-full bg-[#FEF1E4] p-1" role="tablist">
             {(["signin", "signup"] as const).map((m) => (
               <button
                 aria-selected={mode === m || (m === "signin" && mode !== "signup")}
-                className={`rounded-lg py-2 text-sm font-bold transition ${mode === m || (m === "signin" && mode !== "signup") ? "bg-white text-[#30343B] shadow-sm ring-1 ring-[#E6E6E6]" : "text-[#666D7A] hover:text-[#30343B]"}`}
+                className={`rounded-full py-2 text-sm font-bold transition ${mode === m || (m === "signin" && mode !== "signup") ? "bg-white text-[#30343B] shadow-sm ring-1 ring-[#FBD7B3]" : "text-[#666D7A] hover:text-[#30343B]"}`}
                 key={m}
                 onClick={() => switchMode(m)}
                 role="tab"
@@ -233,7 +228,7 @@ export default function LoginPage() {
               </label>
               <input
                 id="email"
-                className="mt-1.5 w-full rounded-xl border border-[#E6E6E6] bg-[#F7F7F6] px-4 py-2.5 text-sm text-[#30343B] placeholder-[#8C93A0] outline-none transition focus:border-[#3978B8] focus:bg-white focus:ring-2 focus:ring-[#C2DCF2]"
+                className={`mt-1.5 ${softField}`}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="yourname@lpu.in"
                 required
@@ -247,23 +242,15 @@ export default function LoginPage() {
                 <label className="block text-xs font-bold uppercase tracking-wider text-[#666D7A]" htmlFor="password">
                   Password
                 </label>
-                <button className="text-xs font-bold text-[#3978B8] hover:underline" onClick={() => switchMode("forgot")} type="button">
+                <button className="text-xs font-bold text-[#C27803] hover:underline" onClick={() => switchMode("forgot")} type="button">
                   Forgot password?
                 </button>
               </div>
-              <input
-                id="password"
-                className="mt-1.5 w-full rounded-xl border border-[#E6E6E6] bg-[#F7F7F6] px-4 py-2.5 text-sm text-[#30343B] placeholder-[#8C93A0] outline-none transition focus:border-[#3978B8] focus:bg-white focus:ring-2 focus:ring-[#C2DCF2]"
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                required
-                type="password"
-                value={password}
-              />
+              <PasswordInput autoComplete="current-password" id="password" onChange={setPassword} placeholder="Your password" value={password} />
             </div>
 
             <button
-              className="w-full rounded-xl bg-[#F2A65A] py-3 text-sm font-bold text-[#30343B] shadow-sm ring-1 ring-[#FBD7B3] transition hover:bg-[#E59443] hover:shadow-[0_8px_20px_-6px_rgba(242,166,90,0.7)] active:scale-[0.99] disabled:opacity-50"
+              className="w-full rounded-xl bg-[#F2A65A] py-3.5 text-sm font-bold text-[#30343B] shadow-sm ring-1 ring-[#FBD7B3] transition hover:bg-[#E59443] hover:shadow-[0_8px_20px_-6px_rgba(242,166,90,0.7)] active:scale-[0.99] disabled:opacity-50"
               disabled={loading}
               type="submit"
             >

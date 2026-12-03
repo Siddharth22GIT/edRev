@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { softField } from "@/components/login/auth-ui";
 import {
   admissionYearOptions,
   admissionYearProblem,
@@ -90,7 +91,7 @@ export function courseState(v: CourseValue, catalog: SignupCatalog, academicYear
   };
 }
 
-const fieldCls =
+const plainField =
   "mt-1.5 w-full rounded-xl border border-[#E6E6E6] bg-[#F7F7F6] px-4 py-2.5 text-sm text-[#30343B] placeholder-[#8C93A0] outline-none transition focus:border-[#3978B8] focus:bg-white focus:ring-2 focus:ring-[#C2DCF2]";
 const labelCls = "block text-xs font-bold uppercase tracking-wider text-[#666D7A]";
 
@@ -115,6 +116,7 @@ export function CourseFields({
   const programs = course ? course.programs : Array.from(new Set(catalog.courses.flatMap((c) => c.programs)));
   const years = admissionYearOptions(catalog, academicYear);
   const set = (patch: Partial<CourseValue>) => onChange({ ...value, ...patch });
+  const fieldCls = compact ? plainField : `mt-1.5 ${softField}`; // staff "Edit details" keeps the neutral look
   const hint = "mt-1 text-[11px] font-semibold text-[#C27803]";
   // compact = the coordinator's "Edit details": neutral wording instead of talking to the student
 

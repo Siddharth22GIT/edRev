@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { PasswordInput } from "@/components/login/auth-ui";
 import { CodeInput, SentNote, fieldCls, labelCls, postPublic, primaryBtn, useResendTimer } from "@/components/login/email-code";
 
 // Email codes (docs/modules/email-codes.md §2.2): forgot password by code. Step 1 asks for the email (the answer
@@ -87,7 +88,7 @@ export function ForgotPasswordForm({ initialEmail, onDone, onCancel }: { initial
               <label className={labelCls} htmlFor="fp-password">
                 New password
               </label>
-              <input autoComplete="new-password" className={fieldCls} id="fp-password" maxLength={128} onChange={(e) => setPassword(e.target.value)} type="password" value={password} />
+              <PasswordInput autoComplete="new-password" id="fp-password" onChange={setPassword} value={password} />
             </div>
             <div>
               <label className={labelCls} htmlFor="fp-confirm">
